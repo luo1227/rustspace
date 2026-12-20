@@ -1,25 +1,33 @@
 //! Persist the choice of system color, not the result of sampling it.
 use super::*;
 use cpui_material::{ColorScheme, ColorSource, ColorVariant, ThemePreset};
-pub const NAMES: [&str; 16] = [
-    "默认蓝",
-    "默认灰",
-    "蓝色",
-    "冷灰",
-    "灰色",
-    "水绿",
-    "绿色",
-    "翠绿",
-    "柠檬黄",
-    "橙色",
-    "杏色",
-    "玫瑰红",
-    "粉色",
-    "紫红",
-    "紫罗兰",
-    "自定义颜色",
-];
-const MODES: [&str; 3] = ["浅色", "深色", "跟随系统"];
+fn names() -> [&'static str; 16] {
+    [
+        tr("默认蓝", "Default blue"),
+        tr("默认灰", "Default grey"),
+        tr("蓝色", "Blue"),
+        tr("冷灰", "Cool grey"),
+        tr("灰色", "Grey"),
+        tr("水绿", "Aqua"),
+        tr("绿色", "Green"),
+        tr("翠绿", "Viridian"),
+        tr("柠檬黄", "Citron"),
+        tr("橙色", "Orange"),
+        tr("杏色", "Apricot"),
+        tr("玫瑰红", "Rose"),
+        tr("粉色", "Pink"),
+        tr("紫红", "Fuchsia"),
+        tr("紫罗兰", "Violet"),
+        tr("自定义颜色", "Custom color"),
+    ]
+}
+fn modes() -> [&'static str; 3] {
+    [
+        tr("浅色", "Light"),
+        tr("深色", "Dark"),
+        tr("跟随系统", "System"),
+    ]
+}
 
 fn rgb(c: Color) -> u32 {
     [c.r, c.g, c.b].into_iter().fold(0, |code, f| {
@@ -188,42 +196,43 @@ fn panel(ui: &mut Ui, m: &Material, body: impl FnOnce(&mut Ui)) {
 impl Window {
     pub(super) fn settings(&mut self, ui: &mut Ui, m: &Material, pair: &[ColorScheme; 2]) {
         let s = m.scheme;
+        self.preferences(ui, m);
         let previous = (self.c.dark, self.c.visual);
         let mut mode = self.c.mode();
         let prefs = &mut self.c.visual;
         ui.column().w_fill().gap(12).children(|ui| {
-            title(ui, "显示模式", 17, s.on_surface);
-            if m.appearance_picker(ui, &mut mode, pair, &MODES).changed() {
+            title(ui, tr("显示模式", "Appearance"), 17, s.on_surface);
+            if m.appearance_picker(ui, &mut mode, pair, &modes()).changed() {
                 prefs.follow = mode == Appearance::System;
                 self.c.dark = mode == Appearance::Dark;
             }
         });
         panel(ui, m, |ui| {
             ui.row().w_fill().items_center().gap(10).children(|ui| {
-                title(ui, "主题颜色", 17, s.on_surface);
+                title(ui, tr("主题颜色", "Theme color"), 17, s.on_surface);
                 dot(ui, s.primary);
                 let name = if prefs.accent {
                     if self.accent.color.is_some() {
-                        "系统强调色"
+                        tr("系统强调色", "System accent")
                     } else {
-                        "使用下方配色"
+                        tr("使用下方配色", "Saved palette")
                     }
                 } else {
-                    NAMES[prefs.preset.filter(|v| *v < 15).unwrap_or(15)]
+                    names()[prefs.preset.filter(|v| *v < 15).unwrap_or(15)]
                 };
                 label(ui, name, 13, s.primary);
                 ui.spacer();
                 ui.add(
-                    m.switch(&mut prefs.accent, "跟随系统强调色")
+                    m.switch(&mut prefs.accent, tr("跟随系统强调色", "Use system accent"))
                         .toggle_on_label(true),
                 )
-                .aria_label("跟随系统强调色")
+                .aria_label(tr("跟随系统强调色", "Use system accent"))
                 .response();
             });
             let mut preset = prefs.preset.and_then(|i| ThemePreset::ALL.get(i).copied());
             let mut seed = Color::hex(prefs.seed);
             if widgets::ThemeColorPicker::new(m, &mut preset, &mut seed)
-                .labels(&NAMES)
+                .labels(&names())
                 .show(ui)
             {
                 prefs.accent = false;
@@ -233,7 +242,10 @@ impl Window {
             if prefs.accent {
                 label(
                     ui,
-                    "选择其他颜色可退出系统强调色。系统未提供强调色时使用已保存配色。",
+                    tr(
+                        "选择其他颜色可退出系统强调色。系统未提供强调色时使用已保存配色。",
+                        "Choose another swatch to override. Falls back to your saved color if no accent is available.",
+                    ),
                     13,
                     s.on_surface_variant,
                 );
@@ -241,7 +253,11 @@ impl Window {
                 ui.row().w_fill().gap(16).items_center().children(|ui| {
                     title(ui, format!("#{:06X}", prefs.seed), 14, s.on_surface);
                     ui.column().w_fill().children(|ui| {
-                        m.button_group(ui, &mut prefs.soft, &[(false, "标准"), (true, "柔和")]);
+                        m.button_group(
+                            ui,
+                            &mut prefs.soft,
+                            &[(false, tr("标准", "Standard")), (true, tr("柔和", "Soft"))],
+                        );
                     });
                 });
             }
@@ -263,8 +279,14 @@ mod tests {
     use cpui_test::{Harness, Role, Setup};
     fn app() -> Harness<Window> {
         let mut h = Harness::with(
-            Setup::new().size(1024, 840).motion(false),
-            Window::new(Config::default(), Arc::default()),
+            Setup::new().size(1024, 1100).motion(false),
+            Window::new(
+                Config {
+                    language: Language::Zh,
+                    ..Config::default()
+                },
+                Arc::default(),
+            ),
         );
         h.settle();
         h.click(Role::Tab, "设置");
@@ -277,7 +299,7 @@ mod tests {
         h.click(Role::RadioButton, "浅色");
         h.settle();
         for (i, preset) in ThemePreset::ALL.iter().enumerate() {
-            h.click(Role::RadioButton, NAMES[i]);
+            h.click(Role::RadioButton, names()[i]);
             h.settle();
             assert_eq!(h.app.c.visual.preset, Some(i));
             assert_eq!(h.ctx.theme().accent, preset.material(false).scheme.primary);

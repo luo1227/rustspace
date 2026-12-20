@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use crate::{model::*, scan::*};
 use std::{
     collections::HashSet,
@@ -32,7 +33,7 @@ pub const CACHES: [(&str, &str, &str); 5] = [
 ];
 pub fn lock(path: &Path) -> io::Result<File> {
     if path.symlink_metadata().is_ok() && !file(path) {
-        return Err(io::Error::other("锁文件异常"));
+        return Err(io::Error::other(tr("锁文件异常", "Invalid lock file")));
     }
     let f = File::options()
         .read(true)
@@ -41,7 +42,7 @@ pub fn lock(path: &Path) -> io::Result<File> {
         .truncate(false)
         .open(path)?;
     f.try_lock()
-        .map_err(|_| io::Error::other("目录正在使用，已跳过"))?;
+        .map_err(|_| io::Error::other(tr("目录正在使用，已跳过", "Folder in use. Skipped.")))?;
     Ok(f)
 }
 fn rustup(args: &[&str]) -> io::Result<String> {
@@ -105,13 +106,21 @@ fn state(
 fn tools(report: &mut Report, pins: &HashSet<String>, progress: &Progress) -> io::Result<()> {
     let path = rust_home().join("toolchains");
     if !path.is_dir() {
-        report.issue = "未发现 Rustup 工具链目录".into();
+        report.issue = tr(
+            "未发现 Rustup 工具链目录",
+            "Rustup toolchains folder not found",
+        )
+        .into();
         return Ok(());
     }
     let list = rustup(&["toolchain", "list"]);
     let overrides = rustup(&["override", "list"]).ok();
     if list.is_err() || overrides.is_none() {
-        report.issue = "无法确认 Rustup 状态，已禁用卸载".into()
+        report.issue = tr(
+            "无法确认 Rustup 状态，已禁用卸载",
+            "Rustup status unavailable. Uninstall disabled.",
+        )
+        .into()
     }
     for e in fs::read_dir(&path)? {
         let e = e?;
@@ -205,13 +214,19 @@ pub fn clean_cache(index: usize, expected: u64) -> io::Result<()> {
         || !real_dir(dir.parent().unwrap())
         || !real_dir(&dir)
     {
-        return Err(io::Error::other("缓存路径异常或包含链接"));
+        return Err(io::Error::other(tr(
+            "缓存路径异常或包含链接",
+            "Invalid cache path or link",
+        )));
     }
     let _read = lock(&base.join(".package-cache"))?;
     let _write = lock(&base.join(".package-cache-mutate"))?;
     let mut meter = Meter::default();
     if meter.bytes(&dir, &Progress::default())? != expected || meter.errors > 0 {
-        return Err(io::Error::other("缓存已变化，请重新扫描"));
+        return Err(io::Error::other(tr(
+            "缓存已变化，请重新扫描",
+            "Cache changed. Scan again.",
+        )));
     }
     fs::remove_dir_all(dir)
 }
@@ -222,13 +237,19 @@ pub fn remove_target(name: &str, triple: &str, report: &Report) -> io::Result<()
                 .iter()
                 .any(|target| target.triple == triple && !target.protected)
     }) {
-        return Err(io::Error::other("无法移除主机或受保护的目标平台"));
+        return Err(io::Error::other(tr(
+            "无法移除主机或受保护的目标平台",
+            "Cannot remove a host or protected target",
+        )));
     }
     rustup(&["target", "remove", "--toolchain", name, triple]).map(|_| ())
 }
 pub fn uninstall(name: &str, report: &Report) -> io::Result<()> {
     if name.starts_with('-') || !report.tools.iter().any(|t| t.name == name && !t.locked) {
-        return Err(io::Error::other("受保护或状态未知的工具链"));
+        return Err(io::Error::other(tr(
+            "受保护或状态未知的工具链",
+            "Protected or unknown toolchain",
+        )));
     }
     rustup(&["toolchain", "uninstall", name]).map(|_| ())
 }

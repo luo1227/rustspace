@@ -9,15 +9,25 @@
 
 有的项目几个月没动，有的明天还要接着编译。RustSpace 可以列出每个项目用了多少空间、最近何时修改、按当前策略能回收多少。**首次启动只扫描，自动清理默认关闭。**
 
-## 下载安装
+## 单文件下载
 
-| 平台 | 桌面版 | 启动方式 |
+每个平台只需下载**一个可执行文件**。无需安装 Rust、独立运行时或更新器即可启动。程序会在用户目录保存偏好和历史，运行时不需要旁边放置配置文件或语言包。
+
+| 平台 | 文件 | 启动 |
 | --- | --- | --- |
-| macOS · Apple Silicon | [下载 ZIP](https://github.com/luo1227/rustspace/releases/latest/download/RustSpace-macOS-arm64.zip) | 解压后将 RustSpace.app 放到「应用程序」目录 |
-| Windows · x64 | [下载 ZIP](https://github.com/luo1227/rustspace/releases/latest/download/RustSpace-Windows-x64.zip) | 解压后运行 RustSpace.exe |
-| Linux · x64 | [下载 tar.gz](https://github.com/luo1227/rustspace/releases/latest/download/RustSpace-Linux-x64.tar.gz) | 解压后运行 `./rustspace`，需要 glibc、图形桌面和中文字体 |
+| macOS · Apple Silicon | [RustSpace-macOS-arm64](https://github.com/luo1227/rustspace/releases/latest/download/RustSpace-macOS-arm64) | 授予执行权限后运行 |
+| Windows · x64 | [RustSpace-Windows-x64.exe](https://github.com/luo1227/rustspace/releases/latest/download/RustSpace-Windows-x64.exe) | 双击运行 |
+| Linux · x64 | [RustSpace-Linux-x64](https://github.com/luo1227/rustspace/releases/latest/download/RustSpace-Linux-x64) | 授予执行权限后运行，需要 glibc 和桌面环境 |
 
-桌面版使用中文界面。macOS 包为本地 ad hoc 签名，未经 Apple 公证。Windows 包未做发行商签名。请从 [Releases](https://github.com/luo1227/rustspace/releases/latest) 获取压缩包和 `SHA256SUMS`。[安装与校验步骤](docs/guide.md#install)
+[安装与校验](docs/guide.md#install) · [所有版本](https://github.com/luo1227/rustspace/releases) · [校验值](https://github.com/luo1227/rustspace/releases/latest/download/SHA256SUMS)
+
+**从 v0.1.0 升级**请先手动下载本版。旧版如有系统任务，先移除，再在新程序中重新注册。配置与白名单沿用。
+
+## 语言和更新
+
+「设置 → 界面语言」可选系统语言、简体中文或 English。非中文系统默认使用英文。GitHub Releases 正式版支持手动检查，也可以打开「自动更新」。该开关默认关闭。开启后会立即检查、每次启动时检查，并在运行期间每隔 24 小时检查一次。下载通过签名和文件摘要校验后替换程序，重新打开生效。
+
+[![语言和更新设置](docs/images/settings.png)](docs/guide.md#updates)
 
 ## 第一次清理
 
@@ -25,14 +35,19 @@
 2. 在「项目管理」搜索或排序，点击项目右侧箭头查看增量、调试和发布产物。点击盾牌保护需要保留的项目。
 3. 打开「清理策略 → 查看明细」，检查候选项目。确认后再执行。也可以在单个项目的详情页只清除增量缓存。
 
-| 闲置时间（默认） | 处理范围 |
-| --- | --- |
-| 少于 7 天 | 保留 |
-| 7–14 天 | 增量编译缓存 |
-| 15–29 天 | 加上 Debug 构建产物 |
-| 30 天及以上 | 再加上 Release、交叉编译等可识别产物 |
+### 三套预设策略
 
-闲置时间按源码、清单和构建产物的最近修改时间估算。三个阈值都可以调整。自动清理开启后立即检查一次，之后每隔 24 小时检查。希望退出后继续检查时，可单独注册系统任务。
+天数表示距最近一次活动的时间。每个项目只执行达到的最高一级，后一级包含前一级。
+
+| 预设 | 增量缓存 | 加上 Debug | 全部可识别构建 |
+| --- | ---: | ---: | ---: |
+| 保守 | 14 天 | 30 天 | 60 天 |
+| **均衡（默认）** | **7 天** | **15 天** | **30 天** |
+| 积极 | 3 天 | 7 天 | 14 天 |
+
+[![预设与闲置阈值](docs/images/policy.png)](docs/guide.md#policy)
+
+可用加减按钮微调，已有自定义阈值会保留。调整规则时自动清理暂停，核对预览后可重新开启。预览为 0 时仍可查看预设。自动清理开启后立即检查一次，之后每隔 24 小时检查。希望退出后继续检查时，可单独注册系统任务。
 
 > [!WARNING]
 > 清理会直接删除文件，不经过回收站。RustSpace 保留未识别的顶层目录，但已识别的缓存子目录会整体删除。请先移走手工保存的文件。下次编译可能需要重新构建或下载依赖。
@@ -47,11 +62,11 @@
 
 - **全局缓存**按压缩包、源码、索引、Git 检出和仓库分别管理。默认工具链和主机编译目标受到保护。两类全局操作只接受手动确认。
 - **外观**支持 15 种预设、自定义颜色、跟随系统明暗与强调色。桌面端按显示器原生清晰度绘制。
-- **隐私**扫描与配置保存在本机。截图和视频使用同一组虚构项目，数值仅用于演示。
+- **隐私**扫描与配置保存在本机。截图和视频使用虚构项目。视频展示 v0.1.0 的初版界面，新功能请参阅图文教程。
 
 [![点击观看 RustSpace 宣传片](docs/images/cover.png)](docs/media/RustSpace.mp4)
 
-[在 GitHub 观看](docs/media/RustSpace.mp4) · [下载 MP4](https://github.com/luo1227/rustspace/releases/latest/download/RustSpace.mp4) · [查看文字版](docs/video.md)
+[在 GitHub 观看](docs/media/RustSpace.mp4) · [下载 MP4](https://github.com/luo1227/rustspace/releases/download/v0.1.0/RustSpace.mp4) · [查看文字版](docs/video.md)
 
 ## 从源码运行
 

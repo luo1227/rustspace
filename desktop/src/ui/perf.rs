@@ -62,7 +62,7 @@ pub fn frames(scale: f32, buffers: usize, paced: bool) -> Result<(), cpui::Error
                     ctx.input.pointer = Some((510., 385.));
                     ctx.input.scroll = 16.;
                 }
-                "navigate" => app.page = (tick / 12) % NAV.len(),
+                "navigate" => app.page = (tick / 12) % nav().len(),
                 "theme-grid" => {
                     if tick % 24 == 0 {
                         app.c.visual.preset = Some((tick / 24) % 15);
@@ -148,6 +148,6 @@ impl Refresh {
         } else {
             ui.request_repaint()
         }
-        ((t.as_millis() / 500) as usize) % NAV.len()
+        ((t.as_millis() / 500) as usize) % nav().len()
     }
 }

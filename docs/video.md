@@ -2,9 +2,9 @@
 
 [![播放宣传片](images/cover.png)](media/RustSpace.mp4)
 
-[下载 1080p MP4](https://github.com/luo1227/rustspace/releases/latest/download/RustSpace.mp4) · [图文教程](guide.md)
+[下载 1080p MP4](https://github.com/luo1227/rustspace/releases/download/v0.1.0/RustSpace.mp4) · [图文教程](guide.md)
 
-视频使用真实桌面界面与虚构演示数据。操作提示已放在画面中，静音也可以观看。
+本片展示 v0.1.0 的初版界面。当前版本已增加语言选择、预设策略和更新功能。视频使用真实桌面界面与虚构演示数据。操作提示已放在画面中，静音也可以观看。
 
 | 时间 | 画面与操作 |
 | --- | --- |

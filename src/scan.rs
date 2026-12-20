@@ -1,4 +1,5 @@
 use crate::{global, model::*};
+use crate::{i18n::tr, tf};
 use std::{
     collections::HashSet,
     fs::{self, Metadata},
@@ -17,7 +18,7 @@ pub struct Progress {
 impl Progress {
     pub fn check(&self) -> io::Result<()> {
         if self.stopped.load(Relaxed) {
-            Err(io::Error::other("扫描已取消"))
+            Err(io::Error::other(tr("扫描已取消", "Scan canceled")))
         } else {
             Ok(())
         }
@@ -455,7 +456,7 @@ pub fn scan(c: &Config, progress: &Progress) -> io::Result<Report> {
             }
             _ => {
                 d.report.errors += 1;
-                d.report.issue = format!("无法访问 {}", root.display());
+                d.report.issue = tf!("无法访问 {}", "Cannot access {}", root.display());
             }
         }
     }

@@ -1,0 +1,54 @@
+name: Published desktop binaries
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            file: RustSpace-Windows-x64.exe
+          - os: macos-latest
+            file: RustSpace-macOS-arm64
+          - os: ubuntu-latest
+            file: RustSpace-Linux-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify, launch and exercise the standalone artifact
+        shell: python
+        env:
+          FILE: ${{ matrix.file }}
+        run: |
+          import hashlib, os, pathlib, subprocess, sys, tempfile, time, urllib.request
+          base = "https://github.com/luo1227/rustspace/releases/latest/download/"
+          def download(name):
+              for attempt in range(4):
+                  try:
+                      with urllib.request.urlopen(base + name, timeout=45) as response:
+                          return response.read()
+                  except OSError:
+                      if attempt == 3: raise
+                      time.sleep(5)
+          name = os.environ['FILE']
+          checks = dict(line.split()[::-1] for line in download('SHA256SUMS').decode().splitlines())
+          data = download(name)
+          if hashlib.sha256(data).hexdigest() != checks[name]:
+              raise SystemExit("Asset hash differs from the published checksums")
+          with tempfile.TemporaryDirectory() as tmp:
+              app = pathlib.Path(tmp, name)
+              app.write_bytes(data)
+              app.chmod(0o755)
+              subprocess.run([app, '--version'], check=True)
+              subprocess.run([app, '--verify-release'], check=True, timeout=200)
+              subprocess.run([sys.executable, 'scripts/cargo-smoke.py', app], check=True)

@@ -1,6 +1,7 @@
 //! User-scoped scheduler. Never called by a scan or by enabling in-app cleanup.
 #[cfg(unix)]
 use crate::model::home;
+use rustspace_core::i18n::tr;
 use std::{env, io, process::Command};
 #[cfg(unix)]
 use std::{fs, path::Path};
@@ -25,13 +26,17 @@ fn run(bin: &str, args: &[&str]) -> io::Result<String> {
 }
 pub fn change(enable: bool) -> io::Result<()> {
     let exe = env::current_exe()?;
-    let path = exe
-        .to_str()
-        .ok_or_else(|| io::Error::other("程序路径无法编码"))?;
+    let path = exe.to_str().ok_or_else(|| {
+        io::Error::other(tr(
+            "程序路径无法编码",
+            "The application path cannot be encoded",
+        ))
+    })?;
     if enable && (path.contains(['\n', '\r']) || env::var_os("RUSTSPACE_HOME").is_some()) {
-        return Err(io::Error::other(
+        return Err(io::Error::other(tr(
             "请从固定安装位置、使用默认配置目录启动后再注册",
-        ));
+            "Use the default configuration folder and a permanent installation path to register.",
+        )));
     }
     platform(enable, path)
 }

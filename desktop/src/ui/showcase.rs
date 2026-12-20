@@ -6,6 +6,7 @@ const MIB: u64 = 1 << 20;
 fn fixture() -> Window {
     let root = PathBuf::from("/Projects");
     let mut c = Config {
+        language: Language::Zh,
         roots: vec![root.clone()],
         protect: vec![root.join("orbit-engine")],
         ..Default::default()
@@ -154,21 +155,51 @@ fn publication() {
     capture(&mut h, "protected");
     h.click(Role::Tab, "目录与白名单");
     capture(&mut h, "whitelist");
+    h.resize(1120, 980);
+    h.settle();
     h.click(Role::Tab, "清理策略");
     capture(&mut h, "policy");
+    h.scroll_at((510., 500.), 0., 480.);
+    h.settle();
     h.click(Role::Button, "查看明细");
+    h.resize(1120, 760);
+    h.settle();
     capture(&mut h, "plan");
     h.click(Role::Tab, "Cargo 缓存");
     capture(&mut h, "cargo");
     h.click(Role::Tab, "Rustup 工具链");
     capture(&mut h, "rustup");
+    h.resize(1120, 930);
+    h.settle();
     h.click(Role::Tab, "设置");
     capture(&mut h, "settings");
     h.click(Role::RadioButton, "紫罗兰");
     capture(&mut h, "violet");
     h.click(Role::RadioButton, "深色");
     capture(&mut h, "dark");
+    h.resize(1120, 760);
+    h.settle();
     h.click(Role::Tab, "空间概览");
     capture(&mut h, "night");
+    if !motion {
+        h.app.c.language = Language::En;
+        h.app.c.dark = false;
+        h.app.c.visual.preset = Some(5);
+        h.frame();
+        h.settle();
+        capture(&mut h, "overview-en");
+        h.resize(1120, 980);
+        h.click(Role::Tab, "Cleanup policy");
+        capture(&mut h, "policy-en");
+        h.click(Role::Tab, "Settings");
+        capture(&mut h, "settings-en");
+        fs::create_dir_all("../.work/v2").unwrap();
+        h.resize(760, 560);
+        for (i, t) in nav().iter().enumerate() {
+            h.click(Role::Tab, t.label);
+            h.settle();
+            save(&h, &PathBuf::from(format!("../.work/v2/small-{i}.png")));
+        }
+    }
     assert!(!h.app.live && h.app.job.is_none());
 }

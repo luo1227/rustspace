@@ -1,6 +1,6 @@
 [package]
 name = "rustspace-desktop"
-version = "0.1.0"
+version = "0.2.0"
 description = "RustSpace desktop application"
 edition = "2024"
 rust-version = "1.89"
@@ -17,11 +17,16 @@ rustspace-core = { path = ".." }
 cpui-material = { path = "../../cpui-projects/cpui-material" }
 cpui = { path = "../../cpui-projects/cpui/crates/cpui" }
 
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "ring", "tls12"] }
+ring = "0.17"
+serde = {version="1",features=["derive"]}
+serde_json = "1"
+tempfile = "3"
+
 [dev-dependencies]
 cpui-render = { path = "../../cpui-projects/cpui/crates/cpui-render" }
 cpui-test = { path = "../../cpui-projects/cpui/crates/cpui-test" }
-serde_json = "1"
-tempfile = "3"
 
 [profile.release]
 opt-level = "s"
@@ -46,3 +51,4 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Graphics_Dwm"] }
+self-replace = "1.5.1"

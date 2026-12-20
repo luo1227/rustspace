@@ -6,6 +6,10 @@ use cpui_material::{
     Material, MaterialTheme,
     widgets::{self, Destination, DialogAction},
 };
+use rustspace_core::{
+    i18n::{Language, english, status as localized, tr},
+    tf,
+};
 use std::{
     path::Path,
     sync::{Arc, atomic::Ordering::Relaxed, mpsc},
@@ -13,17 +17,20 @@ use std::{
 };
 
 mod settings;
+mod updates;
 use settings::VisualTheme;
-const NAV: [Destination<'static, usize>; 8] = [
-    Destination::new(0, I::Layers, "空间概览"),
-    Destination::new(1, I::Folders, "项目管理"),
-    Destination::new(2, I::Package, "Cargo 缓存"),
-    Destination::new(3, I::Wrench, "Rustup 工具链"),
-    Destination::new(4, I::CalendarCheck, "清理策略"),
-    Destination::new(5, I::ShieldCheck, "目录与白名单"),
-    Destination::new(6, I::History, "操作记录"),
-    Destination::new(7, I::Settings, "设置"),
-];
+fn nav() -> [Destination<'static, usize>; 8] {
+    [
+        Destination::new(0, I::Layers, tr("空间概览", "Overview")),
+        Destination::new(1, I::Folders, tr("项目管理", "Projects")),
+        Destination::new(2, I::Package, tr("Cargo 缓存", "Cargo cache")),
+        Destination::new(3, I::Wrench, tr("Rustup 工具链", "Rustup")),
+        Destination::new(4, I::CalendarCheck, tr("清理策略", "Cleanup policy")),
+        Destination::new(5, I::ShieldCheck, tr("目录与白名单", "Folders & safety")),
+        Destination::new(6, I::History, tr("操作记录", "History")),
+        Destination::new(7, I::Settings, tr("设置", "Settings")),
+    ]
+}
 fn palette(m: &Material) -> [Color; 4] {
     let s = m.scheme;
     let mut colors = if m.dark {
@@ -128,7 +135,7 @@ fn ring(ui: &mut Ui, parts: [u64; 3], colors: [Color; 4], m: &Material) {
             .justify_center()
             .gap(3)
             .children(|ui| {
-                label(ui, "总占用", 12, s.on_surface_variant);
+                label(ui, tr("总占用", "Total"), 12, s.on_surface_variant);
                 title(ui, size(total), 18, s.on_surface);
             });
     });
@@ -183,6 +190,7 @@ pub struct Window {
     compact: bool,
     benchmark: bool,
     refresh: Option<perf::Refresh>,
+    updates: updates::Updates,
     accent: settings::Accent,
     save_after: Option<Duration>,
     rows: Option<RowIndex>,
@@ -203,7 +211,8 @@ pub fn run(c: Config) -> Result<(), cpui::Error> {
     cpui::run(theme.options(options), app)
 }
 pub fn bench(c: Config, r: Report, refresh: Option<u64>) -> Result<(), cpui::Error> {
-    let options = Options::new("RustSpace · 内存测试").size(1024, 704);
+    let options =
+        Options::new(tr("RustSpace · 内存测试", "RustSpace · Memory test")).size(1024, 704);
     let theme = c.theme(None);
     let mut app = Window::new(c, Arc::new(r));
     if let Some(duration) = refresh {
@@ -231,6 +240,7 @@ impl Window {
             compact: false,
             benchmark: false,
             refresh: None,
+            updates: updates::Updates::default(),
             accent: settings::Accent::default(),
             save_after: None,
             rows: None,
@@ -243,7 +253,7 @@ impl Window {
         if self.live
             && let Err(e) = self.c.save()
         {
-            self.message = format!("未能保存 · {e}");
+            self.message = tf!("未能保存 · {e}", "Save failed · {e}");
             self.c.auto = false;
         }
     }
@@ -261,9 +271,11 @@ impl Window {
         self.message.clear();
         let mut c = self.c.clone();
         std::thread::spawn(move || {
+            c.language.activate();
             let msg = task
                 .map(|t| {
-                    crate::execute(&mut c, t, &progress).unwrap_or_else(|e| format!("未完成 · {e}"))
+                    crate::execute(&mut c, t, &progress)
+                        .unwrap_or_else(|e| tf!("未完成 · {e}", "Incomplete · {e}"))
                 })
                 .unwrap_or_default();
             let r = scan(&c, &progress).map_err(|e| e.to_string());
@@ -286,8 +298,15 @@ impl Window {
                 Ok((c, r, msg)) => {
                     self.job = None;
                     self.message = msg;
-                    let (style, dark) = (self.c.visual, self.c.dark);
+                    let (style, dark, lang, auto_update) = (
+                        self.c.visual,
+                        self.c.dark,
+                        self.c.language,
+                        self.c.auto_update,
+                    );
                     self.c = c;
+                    self.c.language = lang;
+                    self.c.auto_update = auto_update;
                     self.c.visual = style;
                     self.c.dark = dark;
                     self.stats = None;
@@ -306,7 +325,7 @@ impl Window {
                 }
                 Err(_) => {
                     self.job = None;
-                    self.message = "任务意外终止".into();
+                    self.message = tr("任务意外终止", "Task stopped unexpectedly").into();
                     self.c.auto = false;
                 }
             }
@@ -349,22 +368,40 @@ impl Window {
             let auto = matches!(task, Task::Auto);
             let (head, ok) = if let Task::Schedule(enable) = task {
                 if enable {
-                    ("注册系统任务？", "注册")
+                    (
+                        tr("注册系统任务？", "Register scheduled task?"),
+                        tr("注册", "Register"),
+                    )
                 } else {
-                    ("移除系统任务？", "移除")
+                    (
+                        tr("移除系统任务？", "Remove scheduled task?"),
+                        tr("移除", "Remove"),
+                    )
                 }
             } else if auto {
-                ("开启自动清理？", "确认开启")
+                (
+                    tr("开启自动清理？", "Enable automatic cleanup?"),
+                    tr("确认开启", "Enable"),
+                )
             } else if matches!(task, Task::Target(_, _)) {
-                ("移除目标平台？", "确认移除")
+                (
+                    tr("移除目标平台？", "Remove target?"),
+                    tr("确认移除", "Remove"),
+                )
             } else if matches!(task, Task::Tool(_)) {
-                ("卸载工具链？", "确认卸载")
+                (
+                    tr("卸载工具链？", "Uninstall toolchain?"),
+                    tr("确认卸载", "Uninstall"),
+                )
             } else {
-                ("清理所选内容？", "确认清理")
+                (
+                    tr("清理所选内容？", "Clean selected items?"),
+                    tr("确认清理", "Clean"),
+                )
             };
             let action = m
                 .alert_dialog(head, &task.description(), ok)
-                .dismiss("取消")
+                .dismiss(tr("取消", "Cancel"))
                 .show(ui, &mut self.open, "confirm");
             if action == DialogAction::Confirm {
                 if let Task::Schedule(enable) = task {
@@ -373,15 +410,18 @@ impl Window {
                             Ok(()) => {
                                 self.c.scheduled = enable;
                                 self.message = if enable {
-                                    "系统任务已注册"
+                                    tr("系统任务已注册", "Scheduled task registered")
                                 } else {
-                                    "系统任务已移除"
+                                    tr("系统任务已移除", "Scheduled task removed")
                                 }
                                 .into();
                                 self.c.record(self.message.clone());
                                 self.save()
                             }
-                            Err(e) => self.message = format!("修改系统任务失败 · {e}"),
+                            Err(e) => {
+                                self.message =
+                                    tf!("修改系统任务失败 · {e}", "Schedule change failed · {e}")
+                            }
                         }
                     }
                     return;
@@ -427,7 +467,7 @@ impl Window {
                         }
                     });
                 let last = self.page;
-                m.desktop_sidebar(ui, &mut self.page, &NAV, wide);
+                m.desktop_sidebar(ui, &mut self.page, &nav(), wide);
                 if self.page != last {
                     self.detail = None;
                     ui.request_repaint()
@@ -440,9 +480,9 @@ impl Window {
                             title(
                                 ui,
                                 if self.c.auto {
-                                    "自动清理已开启"
+                                    tr("自动清理已开启", "Auto cleanup on")
                                 } else {
-                                    "自动清理已关闭"
+                                    tr("自动清理已关闭", "Auto cleanup off")
                                 },
                                 13,
                                 s.on_surface,
@@ -450,8 +490,9 @@ impl Window {
                         });
                         label(
                             ui,
-                            format!(
+                            tf!(
                                 "{} 个扫描目录 · {} 项保护",
+                                "Roots {} · Protected {}",
                                 self.c.roots.len(),
                                 self.c.protect.len()
                             ),
@@ -509,8 +550,14 @@ impl Window {
                 .children(|ui| {
                     ring(ui, totals, colors, m);
                     ui.column().w_fill().gap(16).children(|ui| {
-                        title(ui, "占用分布", 17, s.on_surface);
-                        for (i, t) in ["项目构建", "Cargo 缓存", "Rustup"].iter().enumerate()
+                        title(ui, tr("占用分布", "Disk usage"), 17, s.on_surface);
+                        for (i, t) in [
+                            tr("项目构建", "Builds"),
+                            tr("Cargo 缓存", "Cargo cache"),
+                            "Rustup",
+                        ]
+                        .iter()
+                        .enumerate()
                         {
                             ui.row().w_fill().gap(8).items_center().children(|ui| {
                                 dot(ui, colors[i]);
@@ -532,22 +579,37 @@ impl Window {
                     let ink = s.on_primary_container;
                     ui.row().items_center().gap(8).children(|ui| {
                         ui.icon(I::Sparkle).size(20).text_color(ink);
-                        title(ui, "按策略可回收", 15, ink);
+                        title(ui, tr("按策略可回收", "Reclaimable"), 15, ink);
                     });
                     title(ui, size(savings), 32, ink);
-                    label(ui, format!("{nplans} 个项目达到闲置条件"), 13, ink);
+                    label(
+                        ui,
+                        tf!(
+                            "{nplans} 个项目达到闲置条件",
+                            "Eligible projects · {nplans}"
+                        ),
+                        13,
+                        ink,
+                    );
                     ui.spacer();
-                    if ui.add(m.button("查看策略").icon(I::ArrowRight)).clicked() {
+                    if ui
+                        .add(m.button(tr("查看策略", "View policy")).icon(I::ArrowRight))
+                        .clicked()
+                    {
                         self.page = 4;
                     }
                 });
         });
         card(ui, m, |ui| {
             ui.row().w_fill().items_center().children(|ui| {
-                title(ui, "项目占用排行", 18, s.on_surface);
+                title(ui, tr("项目占用排行", "Largest projects"), 18, s.on_surface);
                 ui.spacer();
                 if ui
-                    .add(m.button("全部项目").text().icon(I::ArrowRight))
+                    .add(
+                        m.button(tr("全部项目", "All projects"))
+                            .text()
+                            .icon(I::ArrowRight),
+                    )
                     .clicked()
                 {
                     self.page = 1;
@@ -587,7 +649,7 @@ impl Window {
                         ui.column()
                             .w(88)
                             .children(|ui| title(ui, size(p.total()), 14, s.on_surface));
-                        if icon(ui, m, I::ChevronRight, &format!("查看 {}", p.name())) {
+                        if icon(ui, m, I::ChevronRight, &tf!("查看 {}", "View {}", p.name())) {
                             self.page = 1;
                             self.detail = Some(i)
                         }
@@ -607,9 +669,17 @@ impl Window {
                 label(
                     ui,
                     if self.job.is_some() {
-                        "正在读取本地目录…"
+                        tr("正在读取本地目录…", "Scanning local folders…")
+                    } else if self.filter == 2 && self.query.trim().is_empty() {
+                        tr(
+                            "没有符合当前策略的项目，可在「清理策略」查看预设。",
+                            "Nothing eligible. Review presets under Cleanup policy.",
+                        )
                     } else {
-                        "没有匹配项，请调整筛选或扫描目录"
+                        tr(
+                            "没有匹配项，请调整筛选或扫描目录",
+                            "No matches. Change filters or scan folders.",
+                        )
                     },
                     14,
                     m.scheme.on_surface_variant,
@@ -635,10 +705,14 @@ impl Window {
             ui.column().w_fill().children(|ui| {
                 ui.add(
                     m.search_bar(&mut self.query)
-                        .placeholder("搜索项目名称或路径"),
+                        .placeholder(tr("搜索项目名称或路径", "Search by name or path")),
                 );
             });
-            let t = ["按占用", "最久闲置", "按名称"][self.sort];
+            let t = [
+                tr("按占用", "Size"),
+                tr("最久闲置", "Oldest"),
+                tr("按名称", "Name"),
+            ][self.sort];
             if ui.add(m.button(t).tonal().icon(I::Sort)).clicked() {
                 self.sort = (self.sort + 1) % 3
             }
@@ -688,18 +762,34 @@ impl Window {
             &self.query,
         );
         ui.row().w_fill().gap(8).items_center().children(|ui| {
-            for (i, name) in ["全部", "有构建", "可回收", "白名单"].iter().enumerate() {
+            for (i, name) in [
+                tr("全部", "All"),
+                tr("有构建", "Built"),
+                tr("可回收", "Eligible"),
+                tr("白名单", "Protected"),
+            ]
+            .iter()
+            .enumerate()
+            {
                 if ui.add(m.chip(name).selected(self.filter == i)).clicked() {
                     self.filter = i;
                     ui.request_repaint()
                 }
             }
             ui.spacer();
-            label(ui, format!("{} 项", rows.len()), 13, s.on_surface_variant);
+            label(
+                ui,
+                tf!("{} 项", "Items {}", rows.len()),
+                13,
+                s.on_surface_variant,
+            );
             if self.filter == 2
                 && !rows.is_empty()
                 && ui
-                    .add(m.button("按策略清理").disabled(self.job.is_some()))
+                    .add(
+                        m.button(tr("按策略清理", "Clean eligible"))
+                            .disabled(self.job.is_some()),
+                    )
                     .clicked()
             {
                 self.confirm(Task::Policy(
@@ -750,30 +840,35 @@ impl Window {
                                     label(ui, p.idle(), 12, s.on_surface_variant)
                                 });
                                 let status = if protected {
-                                    "已保护"
+                                    tr("已保护", "Protected")
                                 } else {
                                     p.blocked.unwrap_or_else(|| {
-                                        self.c.rule(p, at).map_or("保留", Level::name)
+                                        self.c.rule(p, at).map_or(tr("保留", "Keep"), Level::name)
                                     })
                                 };
                                 ui.column()
                                     .w(96)
-                                    .children(|ui| line(ui, status, 13, s.primary));
+                                    .children(|ui| line(ui, localized(status), 13, s.primary));
                                 if self.job.is_none()
                                     && icon(
                                         ui,
                                         m,
                                         if protected { I::ShieldCheck } else { I::Shield },
                                         if protected {
-                                            "管理保护"
+                                            tr("管理保护", "Manage protection")
                                         } else {
-                                            "加入白名单"
+                                            tr("加入白名单", "Protect")
                                         },
                                     )
                                 {
                                     self.toggle(&p.root)
                                 }
-                                if icon(ui, m, I::ChevronRight, &format!("详情 {}", p.name())) {
+                                if icon(
+                                    ui,
+                                    m,
+                                    I::ChevronRight,
+                                    &tf!("详情 {}", "Details for {}", p.name()),
+                                ) {
                                     self.detail = Some(i)
                                 }
                             });
@@ -788,16 +883,16 @@ impl Window {
         let colors = palette(m);
         let protected = self.c.protected(&p.root);
         ui.row().w_fill().items_center().gap(12).children(|ui| {
-            if icon(ui, m, I::ArrowLeft, "返回项目") {
+            if icon(ui, m, I::ArrowLeft, tr("返回项目", "Back to projects")) {
                 self.detail = None
             }
             line(ui, p.name(), 21, s.on_surface);
             let t = if self.c.protect.contains(&p.root) {
-                "移出白名单"
+                tr("移出白名单", "Unprotect")
             } else if protected {
-                "管理白名单"
+                tr("管理白名单", "Manage protection")
             } else {
-                "加入白名单"
+                tr("加入白名单", "Protect")
             };
             if ui
                 .add(
@@ -818,14 +913,21 @@ impl Window {
                 ui.spacer();
                 label(
                     ui,
-                    format!("最近活动 · {}", p.idle()),
+                    tf!("最近活动 · {}", "Last activity · {}", p.idle()),
                     14,
                     s.on_surface_variant,
                 );
             });
             bar(ui, &p.parts, &colors, s.surface_container_high, 16);
             ui.row().w_fill().gap(16).children(|ui| {
-                for (k, name) in ["增量", "调试其余", "发布等", "保留"].iter().enumerate()
+                for (k, name) in [
+                    tr("增量", "Incremental"),
+                    tr("调试其余", "Other debug"),
+                    tr("发布等", "Release etc."),
+                    tr("保留", "Keep"),
+                ]
+                .iter()
+                .enumerate()
                 {
                     ui.column().w_fill().gap(4).children(|ui| {
                         ui.row().gap(7).items_center().children(|ui| {
@@ -841,16 +943,16 @@ impl Window {
             title(
                 ui,
                 if protected {
-                    "白名单保护中"
+                    tr("白名单保护中", "Protected from cleanup")
                 } else {
-                    p.blocked.unwrap()
+                    localized(p.blocked.unwrap())
                 },
                 16,
                 s.primary,
             );
         } else {
             card(ui, m, |ui| {
-                title(ui, "手动清理", 18, s.on_surface);
+                title(ui, tr("手动清理", "Manual cleanup"), 18, s.on_surface);
                 for (k, l) in Level::ALL.into_iter().enumerate() {
                     let n = p.reclaim(l);
                     ui.row().w_fill().gap(12).items_center().children(|ui| {
@@ -860,9 +962,15 @@ impl Window {
                             line(
                                 ui,
                                 [
-                                    "仅清理 incremental",
-                                    "包含增量缓存和 Debug 产物",
-                                    "包含前两级、Release 和交叉编译产物",
+                                    tr("仅清理 incremental", "Only incremental compilation data"),
+                                    tr(
+                                        "包含增量缓存和 Debug 产物",
+                                        "Includes incremental and debug builds",
+                                    ),
+                                    tr(
+                                        "包含前两级、Release 和交叉编译产物",
+                                        "Also includes release and cross builds",
+                                    ),
                                 ][k],
                                 13,
                                 s.on_surface_variant,
@@ -870,7 +978,7 @@ impl Window {
                         });
                         if ui
                             .add(
-                                m.button(&format!("清理 {}", size(n)))
+                                m.button(&tf!("清理 {}", "Clean {}", size(n)))
                                     .tonal()
                                     .disabled(n == 0 || self.job.is_some()),
                             )
@@ -883,7 +991,10 @@ impl Window {
             });
             label(
                 ui,
-                "保留未识别文件和目录。下次构建可能耗时更长。",
+                tr(
+                    "保留未识别文件和目录。下次构建可能耗时更长。",
+                    "Unrecognized items are kept. Your next build may take longer.",
+                ),
                 13,
                 s.on_surface_variant,
             );
@@ -897,13 +1008,19 @@ impl Window {
             (
                 rust_home(),
                 r.totals()[2],
-                "保护默认、活动、链接、目录覆盖和扫描项目指定的工具链。",
+                tr(
+                    "保护默认、活动、链接、目录覆盖和扫描项目指定的工具链。",
+                    "Default, active, linked, overridden and project-pinned toolchains are protected.",
+                ),
             )
         } else {
             (
                 cargo_home(),
                 r.totals()[1],
-                "全局缓存仅手动清理。保留已安装命令、配置和凭据。",
+                tr(
+                    "全局缓存仅手动清理。保留已安装命令、配置和凭据。",
+                    "Only manual cleanup. Your installed commands, settings and credentials are kept.",
+                ),
             )
         };
         ui.column()
@@ -920,7 +1037,7 @@ impl Window {
             });
         if tools {
             if !r.issue.is_empty() {
-                label(ui, &r.issue, 14, s.error)
+                label(ui, localized(&r.issue), 14, s.error)
             }
             for t in &r.tools {
                 card(ui, m, |ui| {
@@ -928,12 +1045,12 @@ impl Window {
                         badge(ui, I::Terminal, colors[1]);
                         ui.column().w_fill().gap(5).children(|ui| {
                             line(ui, &t.name, 16, s.on_surface);
-                            label(ui, &t.label, 13, s.primary);
+                            label(ui, localized(&t.label), 13, s.primary);
                         });
                         title(ui, size(t.bytes), 16, s.on_surface);
                         if ui
                             .add(
-                                m.button("卸载")
+                                m.button(tr("卸载", "Uninstall"))
                                     .icon(if t.locked { I::Lock } else { I::Trash })
                                     .tonal()
                                     .disabled(t.locked || self.job.is_some()),
@@ -946,7 +1063,10 @@ impl Window {
                     if !t.targets.is_empty() {
                         label(
                             ui,
-                            "已安装目标平台 · 以下占用已计入工具链",
+                            tr(
+                                "已安装目标平台 · 以下占用已计入工具链",
+                                "Installed targets · Already included in toolchain size",
+                            ),
                             13,
                             s.on_surface_variant,
                         );
@@ -959,14 +1079,14 @@ impl Window {
                             if ui
                                 .add(
                                     m.button(if target.protected {
-                                        "已保护"
+                                        tr("已保护", "Protected")
                                     } else {
-                                        "移除"
+                                        tr("移除", "Remove")
                                     })
                                     .text()
                                     .disabled(target.protected || self.job.is_some()),
                                 )
-                                .aria_label(format!("移除 {}", target.triple))
+                                .aria_label(tf!("移除 {}", "Remove {}", target.triple))
                                 .clicked()
                             {
                                 self.confirm(Task::Target(t.name.clone(), target.triple.clone()))
@@ -993,8 +1113,9 @@ impl Window {
                             c,
                         );
                         ui.column().w_fill().gap(4).children(|ui| {
+                            let name = localized(name);
                             title(ui, format!("{name}   ·   {dir}"), 15, s.on_surface);
-                            line(ui, desc, 13, s.on_surface_variant);
+                            line(ui, localized(desc), 13, s.on_surface_variant);
                         });
                         ui.column().w(106).gap(8).children(|ui| {
                             title(ui, size(n), 14, s.on_surface);
@@ -1002,11 +1123,11 @@ impl Window {
                         });
                         if ui
                             .add(
-                                m.button("清理")
+                                m.button(tr("清理", "Clean"))
                                     .tonal()
                                     .disabled(n == 0 || self.job.is_some()),
                             )
-                            .aria_label(format!("清理{name}"))
+                            .aria_label(tf!("清理{}", "Clean {}", localized(name)))
                             .clicked()
                         {
                             self.confirm(Task::Cache(i, n))
@@ -1016,18 +1137,68 @@ impl Window {
             });
         }
     }
+    fn thresholds(&mut self, days: [u64; 3]) {
+        if days == self.c.days {
+            return;
+        }
+        self.c.days = days;
+        // A shorter policy must never delete data silently after a settings change.
+        if self.c.auto {
+            self.c.auto = false;
+            self.message = tr(
+                "规则已变更，自动清理已暂停。请核对预览后重新开启。",
+                "Policy changed. Review the preview before re-enabling automatic cleanup.",
+            )
+            .into();
+        }
+        self.save()
+    }
     fn policy(&mut self, ui: &mut Ui, m: &Material) {
         let s = m.scheme;
         let colors = palette(m);
         let busy = self.job.is_some();
+        let mut chosen = PRESETS.iter().position(|v| v == &self.c.days).unwrap_or(3);
+        let names = [
+            tr("保守", "Gentle"),
+            tr("均衡", "Balanced"),
+            tr("积极", "Aggressive"),
+            tr("自定义", "Custom"),
+        ];
+        ui.column().w_fill().p(16).rounded(22).gap(10).bg(s.surface_container_lowest).children(|ui|{
+            ui.row().w_fill().items_center().children(|ui|{
+                title(ui,tr("预设策略","Presets"),17,s.on_surface);
+                ui.spacer();
+                label(ui,tf!("当前 · {}","Active · {}",names[chosen]),13,s.primary);
+            });
+            ui.row().w_fill().gap(8).disabled(busy).children(|ui|{
+                for (i,days) in PRESETS.iter().enumerate(){
+                    let selected=chosen==i;
+                    ui.column().w_fill().gap(4).items_center().children(|ui|{
+                        let text=if i==1{tr("均衡 · 推荐","Balanced · Default")}else{names[i]};
+                        let btn=m.button(text).w_fill();
+                        if ui.add(if selected{btn.filled()}else{btn.tonal()}).aria_label(text).clicked(){chosen=i;self.thresholds(*days);ui.request_repaint()}
+                        label(ui,tf!("{} / {} / {} 天","{} / {} / {} days",days[0],days[1],days[2]),13,s.on_surface_variant);
+                    });
+                }
+            });
+            label(ui,tr("依次为增量、调试、全部构建。下方可逐级微调。","Days until incremental, debug and full cleanup. Fine-tune each tier below."),13,s.on_surface_variant);
+        });
         card(ui, m, |ui| {
             ui.row().w_fill().gap(14).items_center().children(|ui| {
                 badge(ui, I::Repeat, colors[0]);
                 ui.column().w_fill().gap(4).children(|ui| {
-                    title(ui, "自动分级清理", 17, s.on_surface);
+                    title(
+                        ui,
+                        tr("自动分级清理", "Automatic cleanup"),
+                        17,
+                        s.on_surface,
+                    );
                     label(
                         ui,
-                        "启动时和运行期间每天检查一次，白名单优先。",
+                        tr(
+                            "启动时和运行期间每天检查一次，白名单优先。",
+                            "Check daily while open. Protected projects are skipped.",
+                        ),
                         13,
                         s.on_surface_variant,
                     );
@@ -1036,7 +1207,7 @@ impl Window {
                 ui.row().disabled(busy).children(|ui| {
                     if ui
                         .add(m.switch(&mut enable, ""))
-                        .aria_label("自动分级清理")
+                        .aria_label(tr("自动分级清理", "Automatic cleanup"))
                         .changed()
                     {
                         if enable {
@@ -1050,10 +1221,13 @@ impl Window {
             });
         });
         card(ui, m, |ui| {
-            title(ui, "闲置阈值", 18, s.on_surface);
+            title(ui, tr("闲置阈值", "Idle thresholds"), 18, s.on_surface);
             label(
                 ui,
-                "按源码、清单和构建产物的最近修改时间计算，执行符合条件的最高一级。",
+                tr(
+                    "按源码、清单和构建产物的最近修改时间计算，执行符合条件的最高一级。",
+                    "Use the highest tier reached since the last edit to sources, manifests or builds.",
+                ),
                 13,
                 s.on_surface_variant,
             );
@@ -1068,9 +1242,12 @@ impl Window {
                         line(
                             ui,
                             [
-                                "清理增量编译缓存",
-                                "增加 Debug 构建产物",
-                                "增加 Release 等可识别产物",
+                                tr("清理增量编译缓存", "Remove incremental compilation data"),
+                                tr("增加 Debug 构建产物", "Also remove debug builds"),
+                                tr(
+                                    "增加 Release 等可识别产物",
+                                    "Also remove release and other known builds",
+                                ),
                             ][i],
                             13,
                             s.on_surface_variant,
@@ -1078,45 +1255,77 @@ impl Window {
                     });
                     if ui
                         .add(m.icon_button(I::Minus).disabled(busy || days <= lo))
-                        .aria_label(format!("减少{}", l.name()))
+                        .aria_label(tf!("减少{}", "Decrease {}", l.name()))
                         .clicked()
                     {
-                        self.c.days[i] -= 1;
-                        self.save()
+                        let mut next = self.c.days;
+                        next[i] -= 1;
+                        self.thresholds(next);
+                        ui.request_repaint()
                     }
                     ui.column()
                         .w(66)
                         .items_center()
-                        .children(|ui| title(ui, format!("{days} 天"), 16, s.on_surface));
+                        .children(|ui| title(ui, tf!("{days} 天", "{days} d"), 16, s.on_surface));
                     if ui
                         .add(m.icon_button(I::Plus).disabled(busy || days >= hi))
-                        .aria_label(format!("增加{}", l.name()))
+                        .aria_label(tf!("增加{}", "Increase {}", l.name()))
                         .clicked()
                     {
-                        self.c.days[i] += 1;
-                        self.save()
+                        let mut next = self.c.days;
+                        next[i] += 1;
+                        self.thresholds(next);
+                        ui.request_repaint()
                     }
                 });
             }
         });
         let stats = self.stats();
         card(ui, m, |ui| {
+            if stats.nplans == 0 {
+                label(
+                    ui,
+                    if busy {
+                        tr("等待扫描结果…", "Waiting for scan results…")
+                    } else if self.r.projects.is_empty() {
+                        tr(
+                            "未找到项目。请在「目录与白名单」中添加项目目录。",
+                            "No projects found. Add a scan folder under Folders & safety.",
+                        )
+                    } else {
+                        tr(
+                            "目前没有符合规则的构建产物。受保护的项目会跳过。",
+                            "No eligible builds yet. Protected projects are excluded.",
+                        )
+                    },
+                    13,
+                    s.on_surface_variant,
+                );
+            }
             ui.row().w_fill().gap(10).items_center().children(|ui| {
                 title(
                     ui,
-                    format!("预览 · {} 项 · {}", stats.nplans, size(stats.savings)),
+                    tf!(
+                        "预览 · {} 项 · {}",
+                        "Preview · Projects {} · {}",
+                        stats.nplans,
+                        size(stats.savings)
+                    ),
                     16,
                     s.on_surface,
                 );
                 ui.spacer();
-                if ui.add(m.button("查看明细").text()).clicked() {
+                if ui.add(m.button(tr("查看明细", "Details")).text()).clicked() {
                     self.page = 1;
                     self.detail = None;
                     self.filter = 2;
                     self.query.clear()
                 }
                 if ui
-                    .add(m.button("立即清理").disabled(stats.nplans == 0 || busy))
+                    .add(
+                        m.button(tr("立即清理", "Clean now"))
+                            .disabled(stats.nplans == 0 || busy),
+                    )
                     .clicked()
                 {
                     self.confirm(Task::Policy(self.r.plans(&self.c)))
@@ -1127,10 +1336,18 @@ impl Window {
             ui.row().w_fill().items_center().gap(14).children(|ui| {
                 badge(ui, I::AlarmClock, colors[1]);
                 ui.column().w_fill().gap(4).children(|ui| {
-                    title(ui, "退出后定时检查", 15, s.on_surface);
+                    title(
+                        ui,
+                        tr("退出后定时检查", "Check while closed"),
+                        15,
+                        s.on_surface,
+                    );
                     label(
                         ui,
-                        "可选的系统任务，跟随自动清理开关。全局缓存与工具链始终手动管理。",
+                        tr(
+                            "可选的系统任务，跟随自动清理开关。全局缓存与工具链始终手动管理。",
+                            "Optional system task. Global caches and toolchains are always manual.",
+                        ),
                         13,
                         s.on_surface_variant,
                     );
@@ -1138,9 +1355,9 @@ impl Window {
                 if ui
                     .add(
                         m.button(if self.c.scheduled {
-                            "移除任务"
+                            tr("移除任务", "Remove task")
                         } else {
-                            "注册任务"
+                            tr("注册任务", "Register task")
                         })
                         .tonal()
                         .disabled(busy),
@@ -1161,16 +1378,19 @@ impl Window {
                     title(
                         ui,
                         if white {
-                            "项目白名单"
+                            tr("项目白名单", "Protected folders")
                         } else {
-                            "扫描目录"
+                            tr("扫描目录", "Scan folders")
                         },
                         18,
                         s.on_surface,
                     );
                     ui.spacer();
                     if !white {
-                        for (t, dirs) in [("主目录", vec![home()]), ("所有磁盘", disks())] {
+                        for (t, dirs) in [
+                            (tr("主目录", "Home"), vec![home()]),
+                            (tr("所有磁盘", "All drives"), disks()),
+                        ] {
                             if ui.add(m.button(t).text().disabled(busy)).clicked() {
                                 self.c.roots = dirs;
                                 self.c.auto = false;
@@ -1182,9 +1402,9 @@ impl Window {
                     if ui
                         .add(
                             m.button(if white {
-                                "添加保护"
+                                tr("添加保护", "Protect folder")
                             } else {
-                                "添加目录"
+                                tr("添加目录", "Add folder")
                             })
                             .icon(I::FolderPlus)
                             .tonal()
@@ -1201,9 +1421,15 @@ impl Window {
                 label(
                     ui,
                     if white {
-                        "保护所选目录及其子项目，同时保护共享构建目录的上级工作区。"
+                        tr(
+                            "保护所选目录及其子项目，同时保护共享构建目录的上级工作区。",
+                            "Includes nested projects and parent workspaces sharing build files.",
+                        )
                     } else {
-                        "递归查找 Cargo.toml。无法访问的目录与符号链接会跳过。切换范围会关闭自动清理。"
+                        tr(
+                            "递归查找 Cargo.toml。无法访问的目录与符号链接会跳过。切换范围会关闭自动清理。",
+                            "Looks for Cargo.toml. Links and inaccessible folders are skipped. Scope changes turn off auto cleanup.",
+                        )
                     },
                     13,
                     s.on_surface_variant,
@@ -1227,7 +1453,7 @@ impl Window {
                                 m.icon_button(I::Close)
                                     .disabled(busy || (!white && list.len() == 1)),
                             )
-                            .aria_label(format!("移除 {}", path.display()))
+                            .aria_label(tf!("移除 {}", "Remove {}", path.display()))
                             .clicked()
                         {
                             remove = Some(i)
@@ -1235,7 +1461,12 @@ impl Window {
                     });
                 }
                 if list.is_empty() {
-                    label(ui, "尚未添加保护目录", 14, s.outline)
+                    label(
+                        ui,
+                        tr("尚未添加保护目录", "No protected folders yet"),
+                        14,
+                        s.outline,
+                    )
                 }
                 if let Some(i) = remove {
                     list.remove(i);
@@ -1253,26 +1484,39 @@ impl Window {
     fn history(&self, ui: &mut Ui, m: &Material) {
         let s = m.scheme;
         card(ui, m, |ui| {
-            title(ui, "最近 60 次操作", 17, s.on_surface);
+            title(
+                ui,
+                tr("最近 60 次操作", "Last 60 actions"),
+                17,
+                s.on_surface,
+            );
             if self.c.history.is_empty() {
-                label(ui, "还没有执行过清理或卸载。", 14, s.on_surface_variant)
+                label(
+                    ui,
+                    tr(
+                        "还没有执行过清理或卸载。",
+                        "No cleanup or uninstall actions yet.",
+                    ),
+                    14,
+                    s.on_surface_variant,
+                )
             }
             for event in &self.c.history {
                 if let Some((stamp, msg)) = event.split_once('|') {
                     let elapsed = now().saturating_sub(stamp.parse().unwrap_or(0));
                     let when = if elapsed < 60 {
-                        "刚刚".into()
+                        tr("刚刚", "Just now").into()
                     } else if elapsed < 3600 {
-                        format!("{} 分钟前", elapsed / 60)
+                        tf!("{} 分钟前", "{} min ago", elapsed / 60)
                     } else if elapsed < DAY {
-                        format!("{} 小时前", elapsed / 3600)
+                        tf!("{} 小时前", "{} h ago", elapsed / 3600)
                     } else {
-                        format!("{} 天前", elapsed / DAY)
+                        tf!("{} 天前", "{} d ago", elapsed / DAY)
                     };
                     ui.row().w_fill().gap(12).items_center().children(|ui| {
                         badge(ui, I::History, s.primary);
                         ui.column().w_fill().gap(4).children(|ui| {
-                            label(ui, msg, 14, s.on_surface);
+                            label(ui, rustspace_core::i18n::history(msg), 14, s.on_surface);
                             label(ui, when, 12, s.on_surface_variant)
                         });
                     });
@@ -1283,7 +1527,7 @@ impl Window {
 }
 impl App for Window {
     fn close_requested(&mut self, _: cpui::Window) -> bool {
-        if self.job.as_ref().is_some_and(|j| j.writing) {
+        if self.updates.writing() || self.job.as_ref().is_some_and(|j| j.writing) {
             return false;
         }
         if self.save_after.take().is_some() {
@@ -1292,6 +1536,12 @@ impl App for Window {
         true
     }
     fn ui(&mut self, ui: &mut Ui) {
+        self.c.language.activate();
+        ui.set_locale(if english() {
+            cpui::Locale::en()
+        } else {
+            cpui::Locale::zh_cn()
+        });
         if let Some(timer) = &mut self.refresh {
             self.page = timer.tick(ui)
         }
@@ -1308,6 +1558,13 @@ impl App for Window {
             ui.request_repaint_after(Duration::from_millis(150));
         }
         self.check(ui);
+        if self.live && self.updates.poll(ui, self.c.auto_update) {
+            self.message = tr(
+                "新版本已安装，重开应用生效。",
+                "Update installed. Reopen RustSpace to use it.",
+            )
+            .into();
+        }
         self.compact = ui.window_size().0 < 1000.;
         if self.c.visual.accent {
             self.accent.poll(ui)
@@ -1319,23 +1576,23 @@ impl App for Window {
             ui.column().fill().px(if self.compact{16}else{26}).pb(20).gap(14).bg(s.surface).children(|ui|{
                 ui.row().w_fill().h(86).pt(10).gap(10).items_center().children(|ui|{
                     ui.column().w_fill().gap(5).children(|ui|{
-                        title(ui,NAV[self.page].label,25,s.on_surface);
+                        title(ui,nav()[self.page].label,25,s.on_surface);
                         if let Some(job)=&self.job{
-                            line(ui,format!("{} · {} 个目录 · {} 项",if job.writing{"正在校验和处理"}else{"扫描中"},job.progress.dirs.load(Relaxed),job.progress.found.load(Relaxed)),13,s.primary)
+                            line(ui,tf!("{} · {} 个目录 · {} 项","{} · Folders {} · Items {}",if job.writing{tr("正在校验和处理","Processing")}else{tr("扫描中","Scanning")},job.progress.dirs.load(Relaxed),job.progress.found.load(Relaxed)),13,s.primary)
                         }else{
-                            line(ui,format!("{} 个项目  ·  {} 个目录  ·  {:.1} 秒  ·  {} 处读取异常",self.r.projects.len(),self.r.scanned,self.r.elapsed,self.r.errors),13,s.on_surface_variant)
+                            line(ui,tf!("{} 个项目  ·  {} 个目录  ·  {:.1} 秒  ·  {} 处读取异常","Projects {}  ·  Folders {}  ·  {:.1} s  ·  Errors {}",self.r.projects.len(),self.r.scanned,self.r.elapsed,self.r.errors),13,s.on_surface_variant)
                         }
                     });
-                    if icon(ui,&m,if m.dark{I::Sun}else{I::Moon},"切换明暗"){self.c.visual.follow=false;self.c.dark= !m.dark;self.appearance_changed(ui)}
+                    if icon(ui,&m,if m.dark{I::Sun}else{I::Moon},tr("切换明暗","Toggle theme")){self.c.visual.follow=false;self.c.dark= !m.dark;self.appearance_changed(ui)}
                     if let Some(job)=&self.job{
-                        if ui.add(m.button(if job.writing{"处理中"}else{"停止扫描"}).tonal().disabled(job.writing)).clicked(){job.progress.stopped.store(true,Relaxed)}
-                    }else if ui.add(m.button("重新扫描").icon(I::Refresh)).clicked(){self.start(None)}
+                        if ui.add(m.button(if job.writing{tr("处理中","Working")}else{tr("停止扫描","Stop scan")}).tonal().disabled(job.writing)).clicked(){job.progress.stopped.store(true,Relaxed)}
+                    }else if ui.add(m.button(tr("重新扫描","Rescan")).icon(I::Refresh)).clicked(){self.start(None)}
                 });
                 if self.job.is_some(){widgets::indeterminate_linear_progress(ui,&m,Sizing::FILL)}
                 if !self.message.is_empty(){
                     ui.row().w_fill().rounded(15).px(14).bg(s.secondary_container).items_center().children(|ui|{
                         line(ui,&self.message,14,s.on_secondary_container);
-                        if icon(ui,&m,I::Close,"关闭提示"){self.message.clear()}
+                        if icon(ui,&m,I::Close,tr("关闭提示","Dismiss")){self.message.clear()}
                     });
                 }
                 ui.key((self.page,self.detail),|ui|{
@@ -1374,7 +1631,13 @@ mod tests {
         };
         Harness::with(
             Setup::new().size(1120, 760).motion(false),
-            Window::new(Config::default(), Arc::new(r)),
+            Window::new(
+                Config {
+                    language: Language::Zh,
+                    ..Config::default()
+                },
+                Arc::new(r),
+            ),
         )
     }
     #[test]
@@ -1420,6 +1683,8 @@ mod tests {
         h.click(Role::Button, "取消");
         h.settle();
         assert!(!h.app.c.auto);
+        h.scroll_at((460., 550.), 0., 460.);
+        h.settle();
         h.click(Role::Button, "立即清理");
         h.settle();
         assert!(h.app.open);
@@ -1428,7 +1693,7 @@ mod tests {
         assert!(!h.app.open);
         h.resize(760, 560);
         h.settle();
-        for (i, d) in NAV.iter().enumerate() {
+        for (i, d) in nav().iter().enumerate() {
             h.click(Role::Tab, d.label);
             h.settle();
             assert_eq!(h.app.page, i)

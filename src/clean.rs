@@ -1,4 +1,8 @@
 use crate::{global, model::*, scan::*};
+use crate::{
+    i18n::{status, tr},
+    tf,
+};
 use std::{fs, io, path::PathBuf};
 
 pub type Plan = Vec<(PathBuf, Level, u64)>;
@@ -15,19 +19,24 @@ pub enum Task {
 impl Task {
     pub fn description(&self) -> String {
         match self {
-            Self::Projects(v)|Self::Policy(v)=>format!("将清理 {} 个项目，预计可回收 {}。仅删除所选级别的构建产物。删除无法撤销，下次构建需要重新编译。",v.len(),size(v.iter().map(|p|p.2).sum())),
-            Self::Cache(i,n)=>format!("移除 {} 中的全部内容（{}）。{}。删除无法撤销。",cargo_home().join(global::CACHES[*i].0).display(),size(*n),global::CACHES[*i].2),
-            Self::Target(name,triple)=>format!("移除 {name} 的 {triple} 标准库。之后为该平台构建需重新安装目标。"),
-            Self::Tool(name)=>format!("调用 rustup 卸载 {name} 及其组件。扫描范围之外的项目可能依赖此版本。"),
-            Self::Schedule(true)=>"在当前账户注册每小时检查一次的系统任务。仅在开启自动清理且距上次执行已满 24 小时时清理。请将应用留在当前安装位置。".into(),
-            Self::Schedule(false)=>"移除 RustSpace 的系统定时任务。应用内的自动清理开关保持不变。".into(),
-            Self::Auto=>"每隔 24 小时按当前规则删除闲置项目的构建产物。仅处理扫描范围内且不在白名单的项目。开启后立即检查一次。".into(),
+            Self::Projects(v)|Self::Policy(v)=>tf!("将清理 {} 个项目，预计可回收 {}。仅删除所选级别的构建产物。删除无法撤销，下次构建需要重新编译。","Clean {} project(s) and reclaim an estimated {}? Only the selected build tiers will be deleted. This cannot be undone. Rebuilding will take longer.",v.len(),size(v.iter().map(|p|p.2).sum())),
+            Self::Cache(i,n)=>tf!("移除 {} 中的全部内容（{}）。{}。删除无法撤销。","Delete everything in {} ({})? {}. This cannot be undone.",cargo_home().join(global::CACHES[*i].0).display(),size(*n),status(global::CACHES[*i].2)),
+            Self::Target(name,triple)=>tf!("移除 {name} 的 {triple} 标准库。之后为该平台构建需重新安装目标。","Remove the {triple} standard library from {name}? Reinstall it to build for that target again."),
+            Self::Tool(name)=>tf!("调用 rustup 卸载 {name} 及其组件。扫描范围之外的项目可能依赖此版本。","Uninstall {name} and its components with rustup? Unscanned projects might depend on this version."),
+            Self::Schedule(true)=>tr("在当前账户注册每小时检查一次的系统任务。仅在开启自动清理且距上次执行已满 24 小时时清理。请将应用留在当前安装位置。","Register an hourly check for this account. Cleanup only runs when enabled and at least 24 hours after the previous run. Keep this app in its current location.").into(),
+            Self::Schedule(false)=>tr("移除 RustSpace 的系统定时任务。应用内的自动清理开关保持不变。","Remove the scheduled task? In-app automatic cleanup will keep its current setting.").into(),
+            Self::Auto=>tr("每隔 24 小时按当前规则删除闲置项目的构建产物。仅处理扫描范围内且不在白名单的项目。开启后立即检查一次。","Check now and every 24 hours. Remove eligible build artifacts in your scan folders. Protected projects are skipped.").into(),
         }
     }
 }
 
 fn project(c: &Config, p: &Project, l: Level, n: u64, automatic: bool) -> io::Result<()> {
-    let invalid = || io::Error::other("目录受保护、正在变化或未通过校验");
+    let invalid = || {
+        io::Error::other(tr(
+            "目录受保护、正在变化或未通过校验",
+            "Folder protected, modified or not verified",
+        ))
+    };
     if c.protected(&p.root)
         || p.blocked.is_some()
         || p.root.canonicalize()? != p.root
@@ -87,18 +96,29 @@ fn project(c: &Config, p: &Project, l: Level, n: u64, automatic: bool) -> io::Re
 }
 pub fn apply(c: &Config, r: &Report, task: &Task) -> io::Result<String> {
     match task {
-        Task::Schedule(_) => Err(io::Error::other("请在策略页面设置后台任务")),
+        Task::Schedule(_) => Err(io::Error::other(tr(
+            "请在策略页面设置后台任务",
+            "Configure the schedule in Cleanup policy",
+        ))),
         Task::Cache(i, n) => {
             global::clean_cache(*i, *n)?;
-            Ok(format!("已清理 {} · {}", global::CACHES[*i].1, size(*n)))
+            Ok(tf!(
+                "已清理 {} · {}",
+                "Cleaned {} · {}",
+                status(global::CACHES[*i].1),
+                size(*n)
+            ))
         }
         Task::Target(name, triple) => {
             global::remove_target(name, triple, r)?;
-            Ok(format!("已移除 {name} 的 {triple}"))
+            Ok(tf!(
+                "已移除 {name} 的 {triple}",
+                "Removed {triple} from {name}"
+            ))
         }
         Task::Tool(name) => {
             global::uninstall(name, r)?;
-            Ok(format!("已卸载 {name}"))
+            Ok(tf!("已卸载 {name}", "Uninstalled {name}"))
         }
         Task::Projects(_) | Task::Policy(_) | Task::Auto => {
             let auto = matches!(task, Task::Auto);
@@ -116,7 +136,7 @@ pub fn apply(c: &Config, r: &Report, task: &Task) -> io::Result<String> {
                     .projects
                     .iter()
                     .find(|p| p.root == *path)
-                    .ok_or_else(|| io::Error::other("找不到项目"))
+                    .ok_or_else(|| io::Error::other(tr("找不到项目", "Project not found")))
                     .and_then(|p| {
                         project(c, p, *level, *n, auto || matches!(task, Task::Policy(_)))
                     });
@@ -131,9 +151,14 @@ pub fn apply(c: &Config, r: &Report, task: &Task) -> io::Result<String> {
                     }
                 }
             }
-            Ok(format!(
+            Ok(tf!(
                 "{}清理 {} 个项目 · 预计 {} · 跳过 {}{}",
-                if auto { "自动" } else { "手动" },
+                "{} cleanup · projects {} · estimated {} · skipped {}{}",
+                if auto {
+                    tr("自动", "Automatic")
+                } else {
+                    tr("手动", "Manual")
+                },
                 count,
                 size(total),
                 skipped,

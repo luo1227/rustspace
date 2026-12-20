@@ -49,7 +49,7 @@ scripts/desktop-cargo.sh build --locked --release
 scripts/desktop-cargo.sh test --locked publication -- --ignored
 ```
 
-最后一条命令只使用测试数据，重新生成 `docs/images` 中的应用截图。桌面程序在 `desktop/target/release` 下。发布流程见[发布检查表](docs/releasing.md)。
+最后一条命令只使用测试数据，重新生成 `docs/images` 中的应用截图。桌面程序在 `desktop/target/release` 下。可用 `--check-update` 和 `--verify-release` 验证已发布的正式通道。应用自更新只接受使用对应发布密钥签署的清单。发布流程见[发布检查表](docs/releasing.md)。
 
 ## 提交前
 

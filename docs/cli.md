@@ -14,6 +14,15 @@ macOS 和 Linux 的可执行文件位于 `target/release/rustspace`。Windows �
 
 ## 命令
 
+输出语言的优先顺序为 `--lang zh|en`、`RUSTSPACE_LANG` 环境变量、已保存的语言、系统语言。命令行指定语言只影响本次运行。
+
+```sh
+rustspace --lang en --scan .
+rustspace --lang zh --plan .
+```
+
+桌面可执行文件另支持 `--check-update`（查询 GitHub 正式版）和 `--verify-release`（将程序下载到临时目录校验后删除）。这两个诊断命令都不替换当前程序。独立构建的 CLI 不带更新模块。
+
 | 命令 | 行为 |
 | --- | --- |
 | `rustspace --version` | 打印版本号 |

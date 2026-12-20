@@ -1,6 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod schedule;
 mod ui;
+mod update;
 use model::*;
 use rustspace_core::{clean, execute, global, model, scan};
 use scan::*;
@@ -10,6 +11,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args_os().skip(1);
     let mode = args.next();
     let mode = mode.as_deref().and_then(|s| s.to_str()).unwrap_or("");
+    rustspace_core::i18n::Language::System.activate();
+    if mode == "--licenses" {
+        println!(
+            "{}\n{}",
+            include_str!("../../LICENSE"),
+            include_str!("../../THIRD_PARTY_NOTICES.txt")
+        );
+        return Ok(());
+    }
+    if matches!(mode, "--check-update" | "--verify-release") {
+        Config::read()?.language.activate();
+        return Ok(update::check_only(mode == "--verify-release")?);
+    }
     if matches!(mode, "--bench-frames" | "--bench-120") {
         ui::perf::frames(
             args.next()
@@ -25,7 +39,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         )?;
         return Ok(());
     }
-    if matches!(mode, "--auto" | "--scan" | "--plan" | "--version" | "-V") {
+    if matches!(
+        mode,
+        "--lang" | "--auto" | "--scan" | "--plan" | "--version" | "-V"
+    ) {
         rustspace_core::command(mode, args)?;
         return Ok(());
     }
@@ -34,13 +51,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "" | "--bench-ui" | "--bench-window" | "--bench-refresh"
     ) {
         println!(
-            "rustspace [--scan [DIR…] | --plan [DIR…] | --auto | --bench-ui [DIR] | --bench-window [DIR] | --bench-refresh [DIR] [SECONDS] | --bench-frames [SCALE] [BUFFERS] | --bench-120 [SCALE] [BUFFERS]]"
+            "rustspace [--scan [DIR…] | --plan [DIR…] | --auto | --check-update | --verify-release | --bench-ui [DIR] | --bench-window [DIR] | --bench-refresh [DIR] [SECONDS] | --bench-frames [SCALE] [BUFFERS] | --bench-120 [SCALE] [BUFFERS]]"
         );
         return Ok(());
     }
     fs::create_dir_all(data())?;
     let _guard = global::lock(&data().join("instance.lock"))?;
     let mut c = Config::read()?;
+    c.language.activate();
     if mode == "--bench-ui" || matches!(mode, "--bench-window" | "--bench-refresh") {
         if let Some(path) = args.next() {
             c.roots = vec![path.into()]

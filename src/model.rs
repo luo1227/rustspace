@@ -1,3 +1,7 @@
+use crate::{
+    i18n::{Language, tr},
+    tf,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     env, fs,
@@ -6,6 +10,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+/// The middle row is the default for fresh installs. Custom thresholds persist unchanged.
+pub const PRESETS: [[u64; 3]; 3] = [[14, 30, 60], [7, 15, 30], [3, 7, 14]];
 pub const DAY: u64 = 86400;
 pub fn now() -> u64 {
     SystemTime::now()
@@ -91,6 +97,8 @@ impl Visual {
 #[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(default)]
 pub struct Config {
+    pub language: Language,
+    pub auto_update: bool,
     pub roots: Vec<PathBuf>,
     pub protect: Vec<PathBuf>,
     pub days: [u64; 3],
@@ -105,9 +113,11 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            language: Language::System,
+            auto_update: false,
             roots: vec![home()],
             protect: vec![],
-            days: [7, 15, 30],
+            days: PRESETS[1],
             auto: false,
             scheduled: false,
             dark: false,
@@ -132,7 +142,10 @@ impl Config {
             || c.roots.is_empty()
             || c.roots.iter().chain(&c.protect).any(|p| !p.is_absolute())
         {
-            return Err(io::Error::other("配置中的目录或闲置天数无效"));
+            return Err(io::Error::other(tr(
+                "配置中的目录或闲置天数无效",
+                "Invalid scan folders or idle thresholds",
+            )));
         }
         // Match the canonical paths produced by discovery, including Windows
         // extended paths and macOS /var aliases, even for hand-edited CLI configs.
@@ -183,7 +196,11 @@ pub enum Level {
 impl Level {
     pub const ALL: [Self; 3] = [Self::Incremental, Self::Debug, Self::All];
     pub fn name(self) -> &'static str {
-        ["增量缓存", "调试构建", "全部构建"][self as usize]
+        [
+            tr("增量缓存", "Incremental"),
+            tr("调试构建", "Debug"),
+            tr("全部构建", "All builds"),
+        ][self as usize]
     }
 }
 #[derive(Clone, Debug, Default)]
@@ -211,13 +228,13 @@ impl Project {
     }
     pub fn idle(&self) -> String {
         if self.updated == 0 {
-            return "未知".into();
+            return tr("未知", "Unknown").into();
         }
         let d = now().saturating_sub(self.updated) / DAY;
         if d == 0 {
-            "今天".into()
+            tr("今天", "Today").into()
         } else {
-            format!("{d} 天前")
+            tf!("{d} 天前", "{d} d ago")
         }
     }
 }
