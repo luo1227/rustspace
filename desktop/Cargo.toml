@@ -1,0 +1,48 @@
+[package]
+name = "rustspace-desktop"
+version = "0.1.0"
+description = "RustSpace desktop application"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT"
+repository = "https://github.com/luo1227/rustspace"
+publish = false
+
+[[bin]]
+name = "rustspace"
+path = "src/main.rs"
+
+[dependencies]
+rustspace-core = { path = ".." }
+cpui-material = { path = "../../cpui-projects/cpui-material" }
+cpui = { path = "../../cpui-projects/cpui/crates/cpui" }
+
+[dev-dependencies]
+cpui-render = { path = "../../cpui-projects/cpui/crates/cpui-render" }
+cpui-test = { path = "../../cpui-projects/cpui/crates/cpui-test" }
+serde_json = "1"
+tempfile = "3"
+
+[profile.release]
+opt-level = "s"
+codegen-units = 1
+lto = true
+strip = true
+panic = "abort"
+incremental = false
+
+# The final LTO pass vectorizes the CPUI raster loops in the executable.
+[profile.release.package.rustspace-desktop]
+opt-level = 2
+
+[profile.dev]
+debug = 0
+incremental = false
+[profile.dev.package.cpui-render]
+opt-level = 2
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std","NSColor","NSColorSpace","objc2-core-foundation"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Graphics_Dwm"] }
