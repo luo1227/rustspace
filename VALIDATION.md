@@ -1,4 +1,6 @@
-# RustSpace 0.2.0 发布验证
+# RustSpace 0.3.0 发布验证
+
+[三平台源码构建与测试](https://github.com/luo1227/rustspace/actions/runs/50760299308)与[候选文件验收](https://github.com/luo1227/rustspace/actions/runs/50760299376)均已通过。三个系统的运行器使用发布草稿中的对应可执行文件，核对版本、摘要、JSON、MCP 和临时项目清理重建。未在 Windows 和 Linux 上进行手动图形界面验收。
 
 ## 桌面端
 
@@ -13,9 +15,9 @@
 覆盖分级阈值、旧配置与白名单、语言选择、操作记录、锁占用、路径归一、符号链接、标记校验、独立缓存和临时 Rustup 副本。真实 Cargo 测试先编译 Debug 和 Release，演练受保护、解除保护、执行、重复运行和重新构建，核对源码和自定义顶层文件仍在。
 
 ```sh
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
+cargo fmt --all --check
+cargo clippy --workspace --locked --all-targets -- -D warnings
+cargo test --workspace --locked
 cargo build --release --locked
 python3 scripts/cargo-smoke.py target/release/rustspace
 target/release/rustspace --lang zh --scan .
@@ -23,6 +25,10 @@ target/release/rustspace --lang en --plan .
 ```
 
 默认不运行需要 APFS、stable 工具链及额外编译目标的 Rustup 副本测试。在满足条件的 Mac 上可使用 `cargo test --locked -- --include-ignored`。请为临时副本预留足够空间。
+
+## Agent 验证
+
+`python3 scripts/agent-smoke.py target/release/rustspace` 在临时目录验证 JSON 和 MCP。覆盖两种权限、目录范围、保护项目、过期编号、分页、重复请求和原有配置保留。使用 Python MCP SDK 与 macOS 单文件版建立 stdio 会话，完成初始化、工具发现、扫描和预览。桌面包另做版本一致性检查。
 
 ## 更新与发布
 
@@ -34,3 +40,32 @@ target/release/rustspace --lang en --plan .
 ```
 
 第一条检查 GitHub 更新清单和版本，第二条还会下载本平台文件，在临时目录核对大小与摘要。更多内容见[更新通道说明](docs/releasing.md)。
+
+<a id="footprint"></a>
+
+## 宣传片中的体积与内存
+
+宣传片使用 v0.3.0 正式版。三个本地发布文件均通过同版本 `SHA256SUMS` 校验，按文件字节数除以 1,048,576 换算。
+
+| 可执行文件 | 字节 | MiB |
+| --- | ---: | ---: |
+| RustSpace-macOS-arm64 | 6,496,048 | 6.20 |
+| RustSpace-Windows-x64.exe | 6,782,464 | 6.47 |
+| RustSpace-Linux-x64 | 10,359,592 | 9.88 |
+
+在 Apple M5、macOS 27.2.1 上运行 macOS arm64 正式版，窗口为 1024 × 704 逻辑点。脚本在临时目录创建 4,000 个模拟项目，每个项目含 Cargo 清单、缓存标记和一个 4 KiB 模拟构建文件。配置目录、Cargo 和 Rustup 目录均与项目隔离。预检确认识别 4,000 个项目，读取错误为 0。测试窗口每 0.5 秒切换一页，在 8 页间循环 36 秒。
+
+| 启动后秒数 | 2 | 6 | 10 | 14 | 18 | 22 | 26 | 30 | 34 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 物理内存占用（MiB） | 57.14 | 47.13 | 53.14 | 53.36 | 53.27 | 53.28 | 53.24 | 53.22 | 53.27 |
+| RSS（MiB） | 134.97 | 137.84 | 146.77 | 147.14 | 147.02 | 147.03 | 146.98 | 146.94 | 146.98 |
+
+片中 **53.27 MiB** 为 macOS `proc_pid_rusage` 返回的 `ri_phys_footprint` 中位数。同期驻留集大小（RSS）中位数为 146.98 MiB。采样反映本次界面轮换，无法推断扫描峰值、其他操作系统的内存占用或每个项目的固定成本。窗口尺寸、显示缩放和系统缓存均可能影响结果。
+
+同一份二进制在相同设置下第二次测试，物理内存占用中位数为 58.63 MiB。宣传片显示首次运行的读数。
+
+在 macOS 上运行以下命令复测。省略 `--projects` 会使用空目录。
+
+```sh
+python3 scripts/soak-mac.py dist/v0.3.0/RustSpace-macOS-arm64 --projects 4000
+```

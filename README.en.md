@@ -1,10 +1,37 @@
 # RustSpace
 
-[简体中文](README.md) · [Download](https://github.com/luo1227/rustspace/releases/latest) · [48-second demo](docs/media/RustSpace.mp4)
+[简体中文](README.md) · [Download](https://github.com/luo1227/rustspace/releases/latest) · [72-second demo](docs/media/RustSpace.mp4)
 
 RustSpace finds Cargo projects, ranks their build directories by size and previews what a cleanup would remove. It runs on Apple Silicon Macs, Windows x64 and Linux x64. The app and CLI support English and Simplified Chinese. Select **Settings → Language** to override the system language.
 
-![RustSpace disk usage overview with sample projects](docs/images/overview-en.png)
+[![72-second RustSpace demonstration, click for HD with music](docs/media/RustSpace.webp)](docs/media/RustSpace.mp4)
+
+[Download the 1080p video](https://github.com/luo1227/rustspace/releases/download/v0.3.0/RustSpace.mp4) · [English interface](docs/images/overview-en.png)
+
+## A single executable
+
+RustSpace uses Rust for scanning and cleanup, with CPUI and CPUI Material for the desktop interface. The v0.3.0 executables are 6.20 MiB on macOS arm64, 6.47 MiB on Windows x64 and 9.88 MiB on Linux x64. The project list renders rows on demand. In one Apple M5 run with 4,000 synthetic projects, the median physical footprint across nine samples was **53.27 MiB**. [Test conditions and readings](VALIDATION.md#footprint)
+
+## Agent tools
+
+Run the same executable with `--json scan DIR` for a ranked report or `--json plan DIR` for eligible projects. Start a local stdio MCP server with this client configuration, replacing both paths.
+
+```json
+{
+  "mcpServers": {
+    "rustspace": {
+      "command": "/absolute/path/to/rustspace",
+      "args": ["--mcp", "/absolute/path/to/projects"]
+    }
+  }
+}
+```
+
+The default tools are `rustspace_scan` and `rustspace_plan`. Use `next_offset` as the next page's `offset`. Totals cover all pages. Paths and usage data go to your client. Choose a trusted directory.
+
+To permit permanent cleanup, append `"--allow-clean"` to the server arguments. Keep client approval enabled. After authorization, call `rustspace_clean` with one `plan_id` from the latest preview and `confirm: true`. With the JSON CLI use `--json clean DIR PLAN_ID --confirm`. Both recheck eligibility and protected paths. Preview again after each execution. Shared Cargo caches and Rustup are excluded.
+
+[Download the Skill](https://github.com/luo1227/rustspace/releases/latest/download/rustspace-skill.zip) and extract its `rustspace` directory into your client's skills directory, such as `~/.codex/skills/`. The [Skill](skills/rustspace/SKILL.md) uses MCP or the executable on your PATH.
 
 ## Start with a preview
 
@@ -31,7 +58,7 @@ Users of v0.1.0 need to download this version once. If you registered a schedule
 
 ## Build
 
-The root package is the standalone CLI and library. It builds with public dependencies. Use stable Rust 1.89 or later.
+The [Cargo workspace](CONTRIBUTING.md#workspace) separates data and policy, inventory, cleanup, command handling and updates. The root package keeps the public API and standalone CLI. Default builds exclude the updater and private GUI dependencies. Use stable Rust 1.89 or later.
 
 ```sh
 cargo build --release --locked
@@ -40,6 +67,6 @@ cargo run --release --locked -- --plan .
 cargo test --locked
 ```
 
-Both preview commands are read-only. The desktop application source lives in [desktop](desktop/). Building the GUI requires separate access to CPUI and CPUI Material. Their private source is not included. Prebuilt desktop archives are available from [Releases](https://github.com/luo1227/rustspace/releases/latest).
+Both preview commands are read-only. The desktop application source lives in [desktop](desktop/). Building the GUI requires separate access to CPUI and CPUI Material. Their private source is not included. Prebuilt desktop executables are available from [Releases](https://github.com/luo1227/rustspace/releases/latest).
 
 RustSpace is [MIT licensed](LICENSE). [Dependency notices](THIRD_PARTY_NOTICES.txt) · [Contributing](CONTRIBUTING.md) · [Report a security concern](SECURITY.md).

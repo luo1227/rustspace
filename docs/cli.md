@@ -12,6 +12,10 @@ cargo run --release --locked -- --plan .
 
 macOS 和 Linux 的可执行文件位于 `target/release/rustspace`。Windows 为 `target\release\rustspace.exe`。如果需要在任意目录使用命令，可以运行 `cargo install --locked --path .`。
 
+## Agent 接口
+
+`rustspace --json scan DIR` 和 `rustspace --json plan DIR` 提供只读分页 JSON，`rustspace --mcp DIR` 启动只读 stdio 服务。单项目授权执行、MCP 客户端示例与 Skill 安装见 [Agent 指南](agent.md)。
+
 ## 命令
 
 输出语言的优先顺序为 `--lang zh|en`、`RUSTSPACE_LANG` 环境变量、已保存的语言、系统语言。命令行指定语言只影响本次运行。

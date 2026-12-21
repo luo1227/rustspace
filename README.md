@@ -2,26 +2,48 @@
   <img src="assets/icon.png" width="64" alt="">
   <h1>RustSpace</h1>
   <p>查看每个 Rust 项目的构建占用，按闲置时间清理，把常用项目留在白名单里。</p>
-  <p><a href="https://github.com/luo1227/rustspace/releases/latest"><b>下载桌面版</b></a> · <a href="docs/media/RustSpace.mp4">观看 48 秒宣传片</a> · <a href="docs/guide.md">图文教程</a> · <a href="README.en.md">English</a></p>
+  <p><a href="https://github.com/luo1227/rustspace/releases/latest"><b>下载桌面版</b></a> · <a href="docs/media/RustSpace.mp4">观看 72 秒宣传片</a> · <a href="docs/guide.md">图文教程</a> · <a href="docs/agent.md">Agent 接入</a> · <a href="README.en.md">English</a></p>
 </div>
 
-[![RustSpace 空间概览，展示项目构建、Cargo 缓存、Rustup 工具链及按项目排序的磁盘占用](docs/images/overview.png)](docs/guide.md)
+[![RustSpace v0.3.0 完整演示，点击播放带轻音乐的高清版](docs/media/RustSpace.webp)](docs/media/RustSpace.mp4)
+
+[带轻音乐的 1080p 版](docs/media/RustSpace.mp4) · [下载 MP4](https://github.com/luo1227/rustspace/releases/download/v0.3.0/RustSpace.mp4) · [分段说明](docs/video.md)
 
 有的项目几个月没动，有的明天还要接着编译。RustSpace 可以列出每个项目用了多少空间、最近何时修改、按当前策略能回收多少。**首次启动只扫描，自动清理默认关闭。**
+
+## 小工具，一个文件就够了
+
+RustSpace 用 Rust 扫描磁盘、执行清理，桌面界面由 CPUI 和 CPUI Material 绘制。项目列表按可见范围绘制。在 Apple M5 上载入 4,000 个模拟项目并轮换 8 个页面，v0.3.0 的物理内存占用中位数为 **53.27 MiB**。[查看采样条件和原始读数](VALIDATION.md#footprint)
 
 ## 单文件下载
 
 每个平台只需下载**一个可执行文件**。无需安装 Rust、独立运行时或更新器即可启动。程序会在用户目录保存偏好和历史，运行时不需要旁边放置配置文件或语言包。
 
-| 平台 | 文件 | 启动 |
-| --- | --- | --- |
-| macOS · Apple Silicon | [RustSpace-macOS-arm64](https://github.com/luo1227/rustspace/releases/latest/download/RustSpace-macOS-arm64) | 授予执行权限后运行 |
-| Windows · x64 | [RustSpace-Windows-x64.exe](https://github.com/luo1227/rustspace/releases/latest/download/RustSpace-Windows-x64.exe) | 双击运行 |
-| Linux · x64 | [RustSpace-Linux-x64](https://github.com/luo1227/rustspace/releases/latest/download/RustSpace-Linux-x64) | 授予执行权限后运行，需要 glibc 和桌面环境 |
+| 平台 | 文件 | v0.3.0 体积 | 启动 |
+| --- | --- | ---: | --- |
+| macOS · Apple Silicon | [RustSpace-macOS-arm64](https://github.com/luo1227/rustspace/releases/latest/download/RustSpace-macOS-arm64) | 6.20 MiB | 授予执行权限后运行 |
+| Windows · x64 | [RustSpace-Windows-x64.exe](https://github.com/luo1227/rustspace/releases/latest/download/RustSpace-Windows-x64.exe) | 6.47 MiB | 双击运行 |
+| Linux · x64 | [RustSpace-Linux-x64](https://github.com/luo1227/rustspace/releases/latest/download/RustSpace-Linux-x64) | 9.88 MiB | 授予执行权限后运行，需要 glibc 和桌面环境 |
 
 [安装与校验](docs/guide.md#install) · [所有版本](https://github.com/luo1227/rustspace/releases) · [校验值](https://github.com/luo1227/rustspace/releases/latest/download/SHA256SUMS)
 
 **从 v0.1.0 升级**请先手动下载本版。旧版如有系统任务，先移除，再在新程序中重新注册。配置与白名单沿用。
+
+## 给 AI 助手和脚本使用
+
+直接打开是桌面应用。同一个文件也能输出 JSON 或启动本地 MCP 服务。把下面的 `rustspace` 换成实际程序路径。
+
+```sh
+rustspace --json scan ./Code
+rustspace --json plan ./Code
+rustspace --mcp ./Code
+```
+
+试着问「哪些 Rust 项目最占空间？明天还要用 atlas-studio，先帮我列出其他项目能回收多少。」
+
+MCP 默认只提供 `rustspace_scan` 和 `rustspace_plan`。需要执行时，启动参数加上 `--allow-clean`，再由 `rustspace_clean` 根据最新预览编号和确认参数清理单个项目。所有操作限于指定目录的项目构建，不会清理全局 Cargo 缓存或卸载工具链。
+
+[配置 MCP 和 JSON CLI](docs/agent.md) · [查看 Skill](skills/rustspace/SKILL.md) · [下载 Skill](https://github.com/luo1227/rustspace/releases/latest/download/rustspace-skill.zip)
 
 ## 语言和更新
 
@@ -30,6 +52,8 @@
 [![语言和更新设置](docs/images/settings.png)](docs/guide.md#updates)
 
 ## 第一次清理
+
+[![RustSpace 空间概览，展示项目构建、Cargo 缓存、Rustup 工具链及按项目排序的磁盘占用](docs/images/overview.png)](docs/guide.md)
 
 1. 在「目录与白名单」选择开发目录。也可以切换到「所有磁盘」扫描当前账户能读取的目录。
 2. 在「项目管理」搜索或排序，点击项目右侧箭头查看增量、调试和发布产物。点击盾牌保护需要保留的项目。
@@ -62,15 +86,11 @@
 
 - **全局缓存**按压缩包、源码、索引、Git 检出和仓库分别管理。默认工具链和主机编译目标受到保护。两类全局操作只接受手动确认。
 - **外观**支持 15 种预设、自定义颜色、跟随系统明暗与强调色。桌面端按显示器原生清晰度绘制。
-- **隐私**扫描与配置保存在本机。截图和视频使用虚构项目。视频展示 v0.1.0 的初版界面，新功能请参阅图文教程。
-
-[![点击观看 RustSpace 宣传片](docs/images/cover.png)](docs/media/RustSpace.mp4)
-
-[在 GitHub 观看](docs/media/RustSpace.mp4) · [下载 MP4](https://github.com/luo1227/rustspace/releases/download/v0.1.0/RustSpace.mp4) · [查看文字版](docs/video.md)
+- **隐私**扫描与配置保存在本机。截图和视频使用虚构项目。
 
 ## 从源码运行
 
-本仓库包含 RustSpace 的扫描引擎、命令行和桌面应用源码。**核心与 CLI 可以直接编译**。桌面端依赖另行维护的私有 CPUI 和 CPUI Material，未随本仓库公开。没有组件库访问权限也可以直接下载桌面版。
+扫描、清理、配置、命令行、Agent 接口和更新器各有独立的 crate，详见[工作区结构](CONTRIBUTING.md#workspace)。**核心与 CLI 可以直接编译**。桌面端依赖另行维护的私有 CPUI 和 CPUI Material，未随本仓库公开。没有组件库访问权限也可以直接下载桌面版。
 
 ```sh
 git clone https://github.com/luo1227/rustspace.git
