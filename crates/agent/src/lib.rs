@@ -1,4 +1,5 @@
 //! Scoped, project-only operations shared by JSON CLI and the stdio MCP server.
+mod files;
 mod mcp;
 use rustspace_cleanup::{clean::clean_eligible, global::lock};
 use rustspace_domain::{i18n::Language, model::*};
@@ -124,7 +125,30 @@ fn clean(dir: &Path, id: &str) -> Result<Value> {
 }
 
 fn cli(args: &[OsString]) -> Result<Value> {
+    let arg = |s: &OsString| {
+        s.to_str()
+            .map(str::to_owned)
+            .ok_or_else(|| Error::other("Invalid UTF-8"))
+    };
     match args {
+        [op, dir, extra @ ..] if op == "files" && extra.len() <= 3 => {
+            let args = extra.iter().map(arg).collect::<Result<Vec<_>>>()?;
+            let offset = match args.get(1).map(String::as_str) {
+                Some("all") => None,
+                Some(n) => Some(n.parse().map_err(|_| Error::other("Invalid offset"))?),
+                None => Some(0),
+            };
+            files::list(
+                &root(Path::new(dir))?,
+                ".",
+                args.first().map_or("all", String::as_str),
+                offset,
+                args.get(2).map_or("", String::as_str),
+            )
+        }
+        [op, dir, path, id, flag] if op == "delete-file" && flag == "--confirm" => {
+            files::delete(&root(Path::new(dir))?, ".", &arg(path)?, &arg(id)?)
+        }
         [op, dir, extra @ ..] if (op == "scan" || op == "plan") && extra.len() <= 1 => {
             let offset = match extra.first() {
                 Some(s) => s
@@ -139,20 +163,51 @@ fn cli(args: &[OsString]) -> Result<Value> {
             clean(&root(Path::new(dir))?, &id.to_string_lossy())
         }
         _ => Err(Error::other(
-            "Expected --json scan|plan DIR [OFFSET] or --json clean DIR ID --confirm",
+            "Expected --json scan|plan|files|clean|delete-file. See --help",
         )),
     }
+}
+
+/// One JSON object per line, preserving the existing paginated JSON protocol.
+pub fn stream(c: &Config) -> io::Result<()> {
+    use std::io::Write;
+    let progress = Progress::default();
+    let report = rustspace_inventory::scan::scan_stream(c, &progress, |p| {
+        let row = json!({"type":"project","project":p.root.to_string_lossy(),"bytes":p.total(),"protected":c.protected(&p.root),"blocked":p.blocked.map(rustspace_domain::i18n::status)});
+        let mut out = io::stdout().lock();
+        if writeln!(out, "{row}").and_then(|_| out.flush()).is_err() {
+            progress
+                .stopped
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    })?;
+    let [build, cargo, rustup] = report.totals();
+    writeln!(
+        io::stdout().lock(),
+        "{}",
+        json!({"type":"complete","project_count":report.projects.len(),"build_bytes":build,"cargo_bytes":cargo,"rustup_bytes":rustup,"read_errors":report.errors,"elapsed_seconds":report.elapsed})
+    )
 }
 
 pub fn run(mode: &str, args: Vec<OsString>) -> io::Result<()> {
     Language::En.activate();
     if mode == "--mcp" {
-        let (dir, write) = match args.as_slice() {
-            [dir] => (dir, false),
-            [dir, flag] if flag == "--allow-clean" => (dir, true),
-            _ => return Err(Error::other("Expected --mcp DIR [--allow-clean]")),
+        let Some((dir, flags)) = args.split_first() else {
+            return Err(Error::other("Expected --mcp DIR"));
         };
-        return mcp::serve(root(Path::new(dir))?, write);
+        let (mut write, mut delete) = (false, false);
+        for flag in flags {
+            match flag.to_str() {
+                Some("--allow-clean") if !write => write = true,
+                Some("--allow-delete-file") if !delete => delete = true,
+                _ => {
+                    return Err(Error::other(
+                        "Expected --mcp DIR [--allow-clean] [--allow-delete-file]",
+                    ));
+                }
+            }
+        }
+        return mcp::serve(root(Path::new(dir))?, write, delete);
     }
     match cli(&args) {
         Ok(value) => {

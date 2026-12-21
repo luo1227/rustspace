@@ -1,6 +1,6 @@
 ---
 name: rustspace
-description: Inspect Rust or Cargo build disk usage, rank idle projects, preview cleanup and reclaim authorized target artifacts with RustSpace. Also use for Rust 项目占用、构建缓存清理、闲置项目回收 and 白名单检查.
+description: Inspect Rust or Cargo build disk usage, inspect individual build files and media, rank idle projects, preview cleanup and reclaim authorized target artifacts with RustSpace. Also use for Rust 项目占用、构建缓存清理、闲置项目回收、产物明细、图片视频占用 and 白名单检查.
 ---
 
 # RustSpace
@@ -12,6 +12,12 @@ Use the configured RustSpace MCP tools or the RustSpace 0.3+ executable. Work wi
 1. Run `rustspace_scan` or `rustspace --json scan DIR`. The desktop executable accepts the same arguments. Use its actual path if it is not installed as `rustspace`.
 2. Use `rustspace_plan` or `rustspace --json plan DIR` for eligible builds. Pass `next_offset` as MCP argument `offset` or the final positional CLI argument for another page. Totals span all pages. Do not sum them across pages.
 3. Report the largest relevant projects, idle days, tier and estimated savings. Mention protection, blocked projects and read errors when relevant. Tier `debug` includes incremental data. Tier `all` includes recognized release builds. Distinguish total size from reclaimable bytes. Prefer the least disruptive candidates that meet the user's goal.
+
+## Inspect files in one project (0.3.1+)
+
+Use `rustspace_files` with the relative `project` from scan, or `rustspace --json files PROJECT [KIND] [OFFSET] [QUERY]`. Use `.` for the server root itself. Filter with `kind` such as `target`, `image`, `video`, `audio`, `media` or `archive`, and `query` for a path fragment. Follow `next_offset`. Report paths, logical sizes and advice. Never add file totals to build totals. Equal sizes do not establish duplication. Check references for assets and backups for releases. Never assume media can be regenerated.
+
+For a single-file request, require explicit user authorization of the exact project and path. Use only the latest file page's removable row with `rustspace_delete_file` and `project`, `path`, `file_id`, `confirm: true`. In a CLI-only setup use `rustspace --json delete-file PROJECT PATH FILE_ID --confirm`. Never substitute a project cleanup. Respect read-only settings. Refresh after each change.
 
 ## Execute only within authorization
 

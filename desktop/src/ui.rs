@@ -17,6 +17,7 @@ use std::{
 };
 
 mod directories;
+mod files;
 mod history;
 mod overview;
 mod policy;
@@ -162,7 +163,12 @@ fn card(ui: &mut Ui, m: &Material, body: impl FnOnce(&mut Ui)) {
         .bg(m.scheme.surface_container_lowest)
         .children(body);
 }
+struct Preview {
+    previous: Arc<Report>,
+    rows: mpsc::Receiver<Project>,
+}
 struct Job {
+    preview: Option<Preview>,
     progress: Arc<Progress>,
     rx: mpsc::Receiver<(Config, Result<Report, String>, String)>,
     writing: bool,
@@ -190,6 +196,7 @@ pub struct Window {
     filter: usize,
     sort: usize,
     detail: Option<usize>,
+    browser: Option<files::Browser>,
     ask: Option<Task>,
     open: bool,
     live: bool,
@@ -240,6 +247,7 @@ impl Window {
             filter: 0,
             sort: 0,
             detail: None,
+            browser: None,
             ask: None,
             open: false,
             live: false,
@@ -269,7 +277,18 @@ impl Window {
         }
         let (tx, rx) = mpsc::channel();
         let progress = Arc::new(Progress::default());
+        let (rows, batches) = mpsc::sync_channel(512);
+        // Manual rescans inside a detail view keep that view until it is
+        // refreshed. A write always waits for its verified final report.
+        let stream = task.is_none() && self.detail.is_none();
+        let preview = stream.then(|| Preview {
+            previous: std::mem::take(&mut self.r),
+            rows: batches,
+        });
+        self.rows = None;
+        self.stats = None;
         self.job = Some(Job {
+            preview,
             rx,
             progress: progress.clone(),
             writing: task.is_some(),
@@ -284,10 +303,51 @@ impl Window {
                         .unwrap_or_else(|e| tf!("未完成 · {e}", "Incomplete · {e}"))
                 })
                 .unwrap_or_default();
-            let r = scan(&c, &progress).map_err(|e| e.to_string());
+            let r = if stream {
+                scan_stream(&c, &progress, |p| {
+                    if rows.send(p.clone()).is_err() {
+                        progress.stopped.store(true, Relaxed)
+                    }
+                })
+            } else {
+                scan(&c, &progress)
+            }
+            .map_err(|e| e.to_string());
             let _ = tx.send((c, r, msg));
         });
     }
+    // Keep navigation anchored to the same root as larger projects arrive.
+    fn replace_report(&mut self, r: Arc<Report>) {
+        self.detail = self.detail.and_then(|i| {
+            r.projects
+                .iter()
+                .position(|p| p.root == self.r.projects[i].root)
+        });
+        if self.detail.is_none() {
+            self.browser = None;
+        }
+        self.r = r;
+        self.rows = None;
+        self.stats = None;
+    }
+
+    fn preview_projects(&mut self) {
+        let Some(preview) = self.job.as_ref().and_then(|j| j.preview.as_ref()) else {
+            return;
+        };
+        let mut incoming = preview.rows.try_iter().take(512).peekable();
+        if incoming.peek().is_none() {
+            return;
+        }
+        let active = self.detail.map(|i| self.r.projects[i].root.clone());
+        let report = Arc::make_mut(&mut self.r);
+        report.projects.extend(incoming);
+        sort_projects(&mut report.projects);
+        self.detail = active.and_then(|root| report.projects.iter().position(|p| p.root == root));
+        self.stats = None;
+        self.rows = None;
+    }
+
     fn check(&mut self, ui: &mut Ui) {
         if let Some(at) = self.save_after
             && !self.job.as_ref().is_some_and(|j| j.writing)
@@ -299,10 +359,11 @@ impl Window {
                 ui.request_repaint_after(at - ui.elapsed())
             }
         }
+        self.preview_projects();
         if let Some(job) = &self.job {
             match job.rx.try_recv() {
                 Ok((c, r, msg)) => {
-                    self.job = None;
+                    let job = self.job.take().unwrap();
                     self.message = msg;
                     let (style, dark, lang, auto_update) = (
                         self.c.visual,
@@ -320,17 +381,32 @@ impl Window {
 
                     match r {
                         Ok(r) => {
-                            self.r = Arc::new(r);
-                            self.detail = None
+                            self.replace_report(Arc::new(r));
+                            if job.preview.is_none()
+                                && let Some(browser) = &mut self.browser
+                            {
+                                browser.refresh(&self.c);
+                            }
                         }
-                        Err(e) => self.message = e,
+                        Err(e) => {
+                            if let Some(preview) = job.preview {
+                                self.replace_report(preview.previous);
+                            }
+                            self.message = e;
+                        }
                     }
                 }
                 Err(mpsc::TryRecvError::Empty) => {
-                    ui.request_repaint_after(Duration::from_millis(120))
+                    ui.request_repaint_after(Duration::from_millis(if job.preview.is_some() {
+                        40
+                    } else {
+                        120
+                    }))
                 }
                 Err(_) => {
-                    self.job = None;
+                    if let Some(preview) = self.job.take().unwrap().preview {
+                        self.replace_report(preview.previous);
+                    }
                     self.message = tr("任务意外终止", "Task stopped unexpectedly").into();
                     self.c.auto = false;
                 }
@@ -393,6 +469,11 @@ impl Window {
                 (
                     tr("移除目标平台？", "Remove target?"),
                     tr("确认移除", "Remove"),
+                )
+            } else if matches!(task, Task::File(..)) {
+                (
+                    tr("仅删除这个文件？", "Delete this file only?"),
+                    tr("永久删除", "Delete permanently"),
                 )
             } else if matches!(task, Task::Tool(_)) {
                 (
@@ -475,6 +556,7 @@ impl Window {
                 let last = self.page;
                 m.desktop_sidebar(ui, &mut self.page, &nav(), wide);
                 if self.page != last {
+                    self.browser = None;
                     self.detail = None;
                     ui.request_repaint()
                 }
@@ -616,7 +698,10 @@ impl App for Window {
                     ui.column().w_fill().gap(5).children(|ui|{
                         title(ui,nav()[self.page].label,25,s.on_surface);
                         if let Some(job)=&self.job{
-                            line(ui,tf!("{} · {} 个目录 · {} 项","{} · Folders {} · Items {}",if job.writing{tr("正在校验和处理","Processing")}else{tr("扫描中","Scanning")},job.progress.dirs.load(Relaxed),job.progress.found.load(Relaxed)),13,s.primary)
+                            if job.preview.is_some(){
+                                line(ui,tf!("扫描中 · 已完成 {} / 已发现 {} 个项目 · {} 个目录","Scanning · {} of {} projects measured · {} folders",self.r.projects.len(),job.progress.found.load(Relaxed),job.progress.dirs.load(Relaxed)),13,s.primary)
+                            }else{
+                            line(ui,tf!("{} · {} 个目录 · {} 项","{} · Folders {} · Items {}",if job.writing{tr("正在校验和处理","Processing")}else{tr("扫描中","Scanning")},job.progress.dirs.load(Relaxed),job.progress.found.load(Relaxed)),13,s.primary)}
                         }else{
                             line(ui,tf!("{} 个项目  ·  {} 个目录  ·  {:.1} 秒  ·  {} 处读取异常","Projects {}  ·  Folders {}  ·  {:.1} s  ·  Errors {}",self.r.projects.len(),self.r.scanned,self.r.elapsed,self.r.errors),13,s.on_surface_variant)
                         }
@@ -633,7 +718,8 @@ impl App for Window {
                         if icon(ui,&m,I::Close,tr("关闭提示","Dismiss")){self.message.clear()}
                     });
                 }
-                ui.key((self.page,self.detail),|ui|{
+                ui.key((self.page,self.detail,self.browser.is_some()),|ui|{
+                    if self.page==1 && self.browser.is_some() && let Some(i)=self.detail {self.file_list(ui,&m,i);return}
                     if self.page==1 && self.detail.is_none(){self.projects(ui,&m);return}
                     ui.scroll().fill().children(|ui|{
                         ui.column().w_fill().gap(16).pb(16).children(|ui|match self.page{
@@ -679,6 +765,44 @@ mod tests {
         )
     }
     #[test]
+    fn project_preview_resorts_keeps_selection_and_rolls_back_on_cancel() {
+        let mut h = harness();
+        let (tx, rx) = mpsc::channel();
+        let (rows, read) = mpsc::sync_channel(8);
+        let previous = std::mem::take(&mut h.app.r);
+        let mut small = previous.projects[0].clone();
+        small.parts = [1024, 0, 0, 0];
+        let progress = Arc::new(Progress::default());
+        progress.found.store(8, Relaxed);
+        h.app.job = Some(Job {
+            progress,
+            rx,
+            writing: false,
+            preview: Some(Preview {
+                previous: previous.clone(),
+                rows: read,
+            }),
+        });
+        h.app.page = 1;
+        rows.send(small.clone()).unwrap();
+        h.frame();
+        assert_eq!(h.app.r.projects.len(), 1);
+        assert_eq!(h.app.stats().totals[0], 1024);
+        h.app.detail = Some(0);
+        rows.send(previous.projects[1].clone()).unwrap();
+        h.frame();
+        assert_eq!(h.app.detail, Some(1));
+        assert_eq!(h.app.r.projects[1].root, small.root);
+        assert_eq!(h.app.stats().totals[0], previous.projects[1].total() + 1024);
+        tx.send((h.app.c.clone(), Err("canceled".into()), String::new()))
+            .unwrap();
+        h.frame();
+        assert!(h.app.job.is_none());
+        assert_eq!(h.app.detail, Some(0));
+        assert!(Arc::ptr_eq(&previous, &h.app.r));
+    }
+
+    #[test]
     fn navigation_search_protect_and_dark() {
         let mut h = harness();
         h.settle();
@@ -704,6 +828,77 @@ mod tests {
         h.click(Role::Button, "切换明暗");
         h.settle();
         assert!(h.ctx.theme().is_dark());
+    }
+    #[test]
+    fn file_browser_filters_and_confirms_one_path() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap().join("rustspace");
+        for (path, len) in [
+            ("Cargo.toml", 0),
+            ("docs/media/RustSpace.mp4", 6957076),
+            ("docs/media/RustSpace.webp", 2952464),
+            ("dist/RustSpace.zip", 4897390),
+            (".work/frames/001.png", 318044),
+            ("assets/icon.png", 28027),
+            ("target/debug/.cargo-lock", 0),
+        ] {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::File::create(path).unwrap().set_len(len).unwrap();
+        }
+        let mut h = harness();
+        let r = Arc::make_mut(&mut h.app.r);
+        r.projects.truncate(8);
+        r.projects[0].root = root.clone();
+        r.projects[0].target = root.join("target");
+        h.app.page = 1;
+        h.app.detail = Some(0);
+        h.settle();
+        h.click(Role::Button, "文件明细");
+        let action = format!(
+            "删除 {}",
+            Path::new("docs")
+                .join("media")
+                .join("RustSpace.mp4")
+                .display()
+        );
+        for _ in 0..60 {
+            h.settle();
+            if h.find(Role::Button, &action).is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if let Some(capture) = std::env::var_os("RUSTSPACE_FILE_CAPTURE") {
+            showcase::save(&h, Path::new(&capture))
+        }
+        h.click(Role::TextInput, "搜索文件名或相对路径");
+        h.type_text("mp4");
+        h.settle();
+        assert!(
+            h.find(
+                Role::Button,
+                &format!("删除 {}", Path::new("assets").join("icon.png").display())
+            )
+            .is_none()
+        );
+        h.click(Role::Button, &action);
+        h.settle();
+        assert!(h.find(Role::Button, "永久删除").is_some());
+        assert!(
+            h.app
+                .ask
+                .as_ref()
+                .unwrap()
+                .description()
+                .contains("6957076")
+        );
+        h.click(Role::Button, "取消");
+        h.settle();
+        assert!(root.join("docs/media/RustSpace.mp4").is_file());
+        h.click(Role::Button, "返回详情");
+        h.settle();
+        assert!(h.app.browser.is_none());
     }
     #[test]
     fn policy_and_confirmation() {

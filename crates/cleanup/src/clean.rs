@@ -11,6 +11,7 @@ use std::{fs, io, path::PathBuf};
 pub type Plan = Vec<(PathBuf, Level, u64)>;
 #[derive(Clone)]
 pub enum Task {
+    File(PathBuf, rustspace_inventory::files::Entry),
     Projects(Plan),
     Policy(Plan),
     Cache(usize, u64),
@@ -22,6 +23,7 @@ pub enum Task {
 impl Task {
     pub fn description(&self) -> String {
         match self {
+            Self::File(root,e)=>tf!("{}\n{} 字节 · {}。仅删除此文件，无法撤销。","{}\n{} bytes · {}. Only this file will be deleted. This cannot be undone.",root.join(&e.path).display(),e.bytes,e.advice.message()),
             Self::Projects(v)|Self::Policy(v)=>tf!("将清理 {} 个项目，预计可回收 {}。仅删除所选级别的构建产物。删除无法撤销，下次构建需要重新编译。","Clean {} project(s) and reclaim an estimated {}? Only the selected build tiers will be deleted. This cannot be undone. Rebuilding will take longer.",v.len(),size(v.iter().map(|p|p.2).sum())),
             Self::Cache(i,_) if *i >= CACHES.len() => tr("未知缓存类型", "Unknown cache category").into(),
             Self::Cache(i,n)=>tf!("移除 {} 中的全部内容（{}）。{}。删除无法撤销。","Delete everything in {} ({})? {}. This cannot be undone.",cargo_home().join(CACHES[*i].0).display(),size(*n),status(CACHES[*i].2)),
@@ -105,6 +107,15 @@ fn project(c: &Config, p: &Project, l: Level, n: u64, automatic: bool) -> io::Re
 }
 pub fn apply(c: &Config, r: &Report, task: &Task) -> io::Result<String> {
     match task {
+        Task::File(root, row) => {
+            let bytes = crate::single::delete(c, root, &row.path, &row.id())?;
+            Ok(tf!(
+                "已删除单个文件 · {} · {}",
+                "Deleted one file · {} · {}",
+                row.path.display(),
+                size(bytes)
+            ))
+        }
         Task::Schedule(_) => Err(io::Error::other(tr(
             "请在策略页面设置后台任务",
             "Configure the schedule in Cleanup policy",

@@ -202,6 +202,15 @@ impl Window {
                 self.detail = None
             }
             line(ui, p.name(), 21, s.on_surface);
+            if ui
+                .add(
+                    m.button(tr("文件明细", "Files"))
+                        .disabled(self.job.as_ref().is_some_and(|job| job.writing)),
+                )
+                .clicked()
+            {
+                self.browser = Some(files::Browser::new(&p.root, &self.c));
+            }
             let t = if self.c.protect.contains(&p.root) {
                 tr("移出白名单", "Unprotect")
             } else if protected {

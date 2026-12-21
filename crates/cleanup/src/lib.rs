@@ -1,6 +1,7 @@
 //! Revalidate cleanup candidates, apply changes and persist the outcome.
 pub mod clean;
 pub mod global;
+pub mod single;
 
 use clean::{Task, apply};
 use rustspace_domain::{
@@ -11,7 +12,12 @@ use rustspace_inventory::scan::{Progress, scan};
 use std::io;
 
 pub fn execute(c: &mut Config, task: Task, progress: &Progress) -> io::Result<String> {
-    let old = scan(c, progress)?;
+    let old = if matches!(task, Task::File(..)) {
+        progress.check()?;
+        Default::default()
+    } else {
+        scan(c, progress)?
+    };
     let auto = matches!(task, Task::Auto);
     let result = apply(c, &old, &task);
     if auto {

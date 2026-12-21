@@ -1,6 +1,6 @@
 [package]
 name = "rustspace-desktop"
-version = "0.3.0"
+version = "0.3.1"
 description = "RustSpace desktop application"
 edition = "2024"
 rust-version = "1.89"

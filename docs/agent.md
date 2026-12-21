@@ -37,9 +37,19 @@ args = ["--mcp", "/Users/me/Code"]
 | --- | --- | --- |
 | `rustspace_scan` | 可选 `offset` | 占用排行、闲置天数、白名单、阻止原因与清理级别 |
 | `rustspace_plan` | 可选 `offset` | 当前策略下的候选项目、预计回收量、各自的 `plan_id` |
+| `rustspace_files` | `project`，可选 `kind`、`offset`、`query` | 文件名、相对路径、字节数、建议及可删除状态 |
+| `rustspace_delete_file` | `project`、`path`、`file_id` 和 `confirm: true` | 单文件删除结果与历史保存状态 |
 | `rustspace_clean` | `plan_id` 和布尔值 `confirm: true` | 单个项目的执行结果、预计清理量及记录保存状态 |
 
-默认只提供前两个工具。需要执行时，给进程参数末尾追加 `"--allow-clean"` 并重新连接，保留客户端对删除工具的审批。这个开关允许模型发起删除，`confirm` 由调用方传入，不能替代用户授权。仅连接可信客户端，避免把不可信仓库或整个主目录设为扫描范围。
+默认只提供只读工具。文件工具要求 v0.3.1。策略清理需要 `--allow-clean`，单文件删除需要 `--allow-delete-file`。按需将参数追加到进程配置并重新连接。保留客户端对删除工具的审批，`confirm` 由调用方传入，不能替代用户授权。仅连接可信客户端，避免把不可信仓库或整个主目录设为扫描范围。
+
+## 查看单个项目的文件
+
+将扫描结果中的项目相对路径原样传入 `rustspace_files`，例如 `{"project":"rustspace","kind":"video"}`。若服务根目录就是该项目，使用 `"."`。`query` 在相对路径内匹配，不区分大小写。`kind` 支持 `all`、`target`、`build`、`media`、`image`、`video`、`audio`、`archive`、`output` 和 `other`。其中 `target` 包括该目录下各类型文件，`media` 汇总图片、视频和音频，`other` 汇总归档和其他输出。不同筛选结果可能重叠。
+
+每页最多 20 项。`file_count` 和 `logical_bytes` 包含全部匹配项。`read_errors` 非零时清单可能不完整。不要将这些字节与项目构建统计相加或当作可释放空间。`removable` 表示文件本身是否允许申请删除，服务权限和用户授权仍需单独确认。
+
+只有用户明确指定单个文件时，才可将最近一次文件查询页的项目、路径、编号一起传给 `rustspace_delete_file`。编号依据路径和文件元数据生成，用于发现变化，不能证明内容相同。不会递归删除或移入回收站。每次执行后重新查询。查看[操作建议](guide.md#files)和 [CLI 语法](cli.md)。
 
 ## 通过 JSON CLI 接入
 

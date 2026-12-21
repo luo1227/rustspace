@@ -36,7 +36,11 @@ impl Window {
                                 dot(ui, colors[i]);
                                 label(ui, t, 13, s.on_surface_variant);
                                 ui.spacer();
-                                title(ui, size(totals[i]), 14, s.on_surface);
+                                if i > 0 && self.job.as_ref().is_some_and(|j| j.preview.is_some()) {
+                                    label(ui, tr("统计中", "Pending"), 13, s.on_surface_variant);
+                                } else {
+                                    title(ui, size(totals[i]), 14, s.on_surface);
+                                }
                             });
                         }
                     });

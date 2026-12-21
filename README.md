@@ -11,6 +11,10 @@
 
 有的项目几个月没动，有的明天还要接着编译。RustSpace 可以列出每个项目用了多少空间、最近何时修改、按当前策略能回收多少。**首次启动只扫描，自动清理默认关闭。**
 
+## 查看项目里的单个文件
+
+从源码构建的 v0.3.1 可边扫描边浏览已完成的项目，命令行可用 `rustspace --stream ./Code` 逐行读取 JSON。桌面版增加了「项目管理 → 详情 → 文件明细」。按大小查看 `target` 构建文件、常见输出目录、图片、视频、音频和归档，按名称或路径搜索。每行列出大小、相对路径和清理建议。可以单独确认删除一个文件。新增的项目媒体不会被纳入自动清理。[查看界面与范围说明](docs/guide.md#files)
+
 ## 小工具，一个文件就够了
 
 RustSpace 用 Rust 扫描磁盘、执行清理，桌面界面由 CPUI 和 CPUI Material 绘制。项目列表按可见范围绘制。在 Apple M5 上载入 4,000 个模拟项目并轮换 8 个页面，v0.3.0 的物理内存占用中位数为 **53.27 MiB**。[查看采样条件和原始读数](VALIDATION.md#footprint)
@@ -41,7 +45,7 @@ rustspace --mcp ./Code
 
 试着问「哪些 Rust 项目最占空间？明天还要用 atlas-studio，先帮我列出其他项目能回收多少。」
 
-MCP 默认只提供 `rustspace_scan` 和 `rustspace_plan`。需要执行时，启动参数加上 `--allow-clean`，再由 `rustspace_clean` 根据最新预览编号和确认参数清理单个项目。所有操作限于指定目录的项目构建，不会清理全局 Cargo 缓存或卸载工具链。
+MCP 默认只读。除 `rustspace_scan` 和 `rustspace_plan` 外，v0.3.1 新增 `rustspace_files`。策略清理使用 `--allow-clean`，单文件删除需要单独开启 `--allow-delete-file`。两项权限彼此独立。
 
 [配置 MCP 和 JSON CLI](docs/agent.md) · [查看 Skill](skills/rustspace/SKILL.md) · [下载 Skill](https://github.com/luo1227/rustspace/releases/latest/download/rustspace-skill.zip)
 

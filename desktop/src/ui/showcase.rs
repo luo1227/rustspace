@@ -82,7 +82,7 @@ fn fixture() -> Window {
     };
     Window::new(c, Arc::new(r))
 }
-fn save(h: &Harness<Window>, path: &Path) {
+pub(super) fn save(h: &Harness<Window>, path: &Path) {
     let shot = h.snapshot();
     let rgba: Vec<_> = shot
         .pixels

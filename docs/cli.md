@@ -16,6 +16,28 @@ macOS 和 Linux 的可执行文件位于 `target/release/rustspace`。Windows �
 
 `rustspace --json scan DIR` 和 `rustspace --json plan DIR` 提供只读分页 JSON，`rustspace --mcp DIR` 启动只读 stdio 服务。单项目授权执行、MCP 客户端示例与 Skill 安装见 [Agent 指南](agent.md)。
 
+## 流式扫描（v0.3.1）
+
+```sh
+rustspace --stream ./Code
+```
+
+每完成一个项目就输出一行 JSON 并刷新，`type` 为 `project`。各项目并发统计，顺序可能变化，`project` 字段是绝对路径。只有最后一行 `type` 为 `complete`，包含项目数、各类占用、读取错误及总耗时。没有结束行时请按未完成处理。此命令与 `--scan` 一样会统计共享缓存和工具链，只读取数据。原有 JSON 分页、MCP 和清理计划仍以完整扫描结果为准。
+
+## 文件明细（v0.3.1）
+
+```sh
+rustspace --json files ./my-project
+rustspace --json files ./my-project video
+rustspace --json files ./my-project image 0 docs
+rustspace --json files ./my-project target 20
+rustspace --json files ./my-project all all > files.json
+```
+
+语法为 `files PROJECT [KIND] [OFFSET|all] [QUERY]`。目录应直接包含 Cargo.toml。默认每页 20 项。第二个 `all` 表示一次输出全部匹配项，大项目建议分页。范围和建议见[图文教程](guide.md#files)。
+
+仅在确认要永久删除该文件后，使用同一版本程序执行 `rustspace --json delete-file PROJECT PATH FILE_ID --confirm`。传入本次明细返回的完整相对路径和编号。命令只处理一个文件，若路径、编号或保护状态不符会拒绝执行。
+
 ## 命令
 
 输出语言的优先顺序为 `--lang zh|en`、`RUSTSPACE_LANG` 环境变量、已保存的语言、系统语言。命令行指定语言只影响本次运行。

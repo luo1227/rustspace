@@ -299,3 +299,75 @@ fn rustup_isolated() {
             .success()
     );
 }
+
+#[test]
+fn per_file_safety_boundaries() {
+    use crate::{files, scan::Progress};
+    use rustspace_cleanup::single::delete;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let config = crate::model::Config::default();
+    let write = |p: &str, data: &str| {
+        let path = root.join(p);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, data).unwrap();
+    };
+    for name in [
+        "Cargo.toml",
+        "target/debug/.cargo-lock",
+        "target/debug/deps/test.bin",
+        "child/Cargo.toml",
+        "child/logo.png",
+        "README.md",
+        ".git/object.png",
+        "dist/app",
+        "docs/icon.png",
+        "target/keep.rs",
+    ] {
+        write(name, "example");
+    }
+    let read = || {
+        files::catalog(&config, &root, &Progress::default())
+            .unwrap()
+            .entries
+    };
+    let find = |s: &str| {
+        read()
+            .into_iter()
+            .find(|r| r.path == std::path::Path::new(s))
+            .unwrap()
+    };
+    assert_eq!(read().len(), 5);
+    assert!(!find("target/debug/deps/test.bin").advice.removable());
+    assert!(files::project(&root, std::path::Path::new("../")).is_err());
+    write(
+        "target/CACHEDIR.TAG",
+        "Signature: 8a477f597d28d172789f06886806bc55\n# cargo",
+    );
+    assert!(!find("target/keep.rs").advice.removable());
+    assert!(!find("target/debug/.cargo-lock").advice.removable());
+    let file = find("target/debug/deps/test.bin");
+    assert!(file.advice.removable());
+    let lock = std::fs::File::open(root.join("target/debug/.cargo-lock")).unwrap();
+    lock.try_lock().unwrap();
+    let attempt = |c| delete(c, &root, &file.path, &file.id());
+    assert!(attempt(&config).is_err());
+    drop(lock);
+    let mut protected = config.clone();
+    protected.protect.push(root.clone());
+    assert!(attempt(&protected).is_err());
+    assert!(root.join(&file.path).exists());
+    assert_eq!(attempt(&config).unwrap(), 7);
+    assert!(root.join("target/debug/deps").is_dir());
+    assert!(root.join("target/debug/.cargo-lock").exists());
+    #[cfg(unix)]
+    {
+        let image = find("docs/icon.png");
+        std::fs::rename(root.join("docs"), root.join("old")).unwrap();
+        std::os::unix::fs::symlink(root.join("old"), root.join("docs")).unwrap();
+        assert!(delete(&config, &root, &image.path, &image.id()).is_err());
+        assert!(root.join("old/icon.png").exists());
+        std::fs::hard_link(root.join("old/icon.png"), root.join("copy.png")).unwrap();
+        assert!(!find("copy.png").advice.removable());
+    }
+}

@@ -1933,7 +1933,7 @@ dependencies = [
 
 [[package]]
 name = "rustspace-agent"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "rustspace-cleanup",
  "rustspace-domain",
@@ -1943,15 +1943,17 @@ dependencies = [
 
 [[package]]
 name = "rustspace-cleanup"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
+ "rustix 1.1.6",
  "rustspace-domain",
  "rustspace-inventory",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "rustspace-cli"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "rustspace-agent",
  "rustspace-cleanup",
@@ -1961,7 +1963,7 @@ dependencies = [
 
 [[package]]
 name = "rustspace-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "rustspace-cleanup",
  "rustspace-cli",
@@ -1971,7 +1973,7 @@ dependencies = [
 
 [[package]]
 name = "rustspace-desktop"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "cpui",
  "cpui-material",
@@ -1987,7 +1989,7 @@ dependencies = [
 
 [[package]]
 name = "rustspace-domain"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1997,15 +1999,17 @@ dependencies = [
 
 [[package]]
 name = "rustspace-inventory"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
+ "libc",
+ "rustix 1.1.6",
  "rustspace-domain",
  "toml",
 ]
 
 [[package]]
 name = "rustspace-update"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "ring",
  "rustls",

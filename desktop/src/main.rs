@@ -41,7 +41,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     if matches!(
         mode,
-        "--json" | "--mcp" | "--lang" | "--auto" | "--scan" | "--plan" | "--version" | "-V"
+        "--json"
+            | "--mcp"
+            | "--lang"
+            | "--auto"
+            | "--stream"
+            | "--scan"
+            | "--plan"
+            | "--version"
+            | "-V"
     ) {
         rustspace_core::command(mode, args)?;
         return Ok(());
@@ -51,7 +59,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "" | "--bench-ui" | "--bench-window" | "--bench-refresh"
     ) {
         println!(
-            "rustspace [--json scan|plan DIR | --json clean DIR ID --confirm | --mcp DIR [--allow-clean] | --scan [DIR…] | --plan [DIR…] | --auto | --check-update | --verify-release | --bench-ui [DIR] | --bench-window [DIR] | --bench-refresh [DIR] [SECONDS] | --bench-frames [SCALE] [BUFFERS] | --bench-120 [SCALE] [BUFFERS]]"
+            "rustspace [--json scan|plan DIR | --json clean DIR ID --confirm | --json files PROJECT [KIND] [OFFSET|all] [QUERY] | --json delete-file PROJECT PATH FILE_ID --confirm | --mcp DIR [--allow-clean] [--allow-delete-file] | --stream [DIR…] | --scan [DIR…] | --plan [DIR…] | --auto | --check-update | --verify-release | --bench-ui [DIR] | --bench-window [DIR] | --bench-refresh [DIR] [SECONDS] | --bench-frames [SCALE] [BUFFERS] | --bench-120 [SCALE] [BUFFERS]]"
         );
         return Ok(());
     }

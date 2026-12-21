@@ -120,6 +120,15 @@ fn tools(report: &mut Report, pins: &HashSet<String>, progress: &Progress) -> io
     Ok(())
 }
 pub fn inspect(report: &mut Report, pins: &HashSet<String>, progress: &Progress) -> io::Result<()> {
+    let (caches, errors) = cache_sizes(progress)?;
+    report.caches = caches;
+    report.errors += errors;
+    inspect_tools(report, pins, progress)
+}
+
+pub(crate) fn cache_sizes(progress: &Progress) -> io::Result<(Vec<u64>, usize)> {
+    let mut caches = Vec::with_capacity(CACHES.len());
+    let mut errors = 0;
     for (dir, _, _) in CACHES {
         let p = cargo_home().join(dir);
         let mut meter = Meter::default();
@@ -128,9 +137,17 @@ pub fn inspect(report: &mut Report, pins: &HashSet<String>, progress: &Progress)
         } else {
             0
         };
-        report.caches.push(n);
-        report.errors += meter.errors;
+        caches.push(n);
+        errors += meter.errors;
     }
+    Ok((caches, errors))
+}
+
+pub(crate) fn inspect_tools(
+    report: &mut Report,
+    pins: &HashSet<String>,
+    progress: &Progress,
+) -> io::Result<()> {
     if let Err(e) = tools(report, pins, progress) {
         progress.check()?;
         report.issue = e.to_string();

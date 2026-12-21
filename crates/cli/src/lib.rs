@@ -33,7 +33,7 @@ pub fn command(mode: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -
         println!("RustSpace {}", env!("CARGO_PKG_VERSION"));
         return Ok(true);
     }
-    if !matches!(mode, "--scan" | "--plan" | "--auto") {
+    if !matches!(mode, "--scan" | "--plan" | "--auto" | "--stream") {
         return Ok(false);
     }
     i18n::Language::System.activate();
@@ -44,10 +44,14 @@ pub fn command(mode: &str, mut args: impl Iterator<Item = std::ffi::OsString>) -
         _ => c.language,
     };
     requested.unwrap_or(language).activate();
-    if mode == "--scan" || mode == "--plan" {
+    if matches!(mode, "--scan" | "--plan" | "--stream") {
         let paths: Vec<_> = args.map(PathBuf::from).collect();
         if !paths.is_empty() {
             c.roots = paths
+        }
+        if mode == "--stream" {
+            rustspace_agent::stream(&c)?;
+            return Ok(true);
         }
         let r = scan(&c, &Progress::default())?;
         let totals = r.totals();
