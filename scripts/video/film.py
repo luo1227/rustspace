@@ -182,12 +182,12 @@ def opening(t, end=False):
     d = ImageDraw.Draw(im)
     cube(im, t)
     offset = int((1 - ease(t / 0.85)) * -240)
-    badge(d, 99 + offset, 237, "v0.3.0    /    macOS     Windows     Linux", False)
+    badge(d, 99 + offset, 237, "v0.3.1    /    macOS     Windows     Linux", False)
     text(d, (92 + offset, 382), "RustSpace", 142, "white", "heavy")
     text(
         d,
         (102 + offset, 544),
-        "给下一个项目留点空间。" if end else "哪个项目最占空间？",
+        "给下一个项目留点空间。" if end else "边扫描，边看占用。",
         68,
         mint,
     )
@@ -195,7 +195,7 @@ def opening(t, end=False):
         text(
             d,
             (103 + offset, 662),
-            "看清 Rust 构建占用，再决定清什么。",
+            "看清 Rust 项目里的每个构建文件。",
             39,
             "#d3e8de",
             "regular",
@@ -299,97 +299,53 @@ def plates():
 # Times are in seconds. Pointer positions are fractions of the original UI viewport.
 chapters = [
     (
-        4,
-        "INVENTORY",
-        "先看",
-        "占用排行",
-        ["构建、缓存、工具链", "分开统计。"],
-        "55.90 GiB",
-        "示例总占用",
-        [(0, "overview", None), (3.3, "projects", (0.902, 0.495))],
+        4, "LIVE SCAN", "边扫描", "边看排行",
+        ["每完成一个项目，", "占用排行就更新。"],
+        "7.86 ms", "本机 CLI 首条结果中位数",
+        [(i * 0.7, f"scan{i}", None) for i in range(8)] + [(5.7, "projects", None)],
     ),
     (
-        9,
-        "BUILD FILES",
-        "展开项目",
-        "查看明细",
-        ["增量、调试、发布，", "清理前先看回收量。"],
-        "15.60 GiB",
-        "atlas-studio",
-        [(0, "projects", None), (1.25, "detail", (0.945, 0.334))],
+        11, "PROJECT", "打开项目", "看清占用",
+        ["从构建目录，", "一路看到单个文件。"],
+        "15.60 GiB", "atlas-studio 构建占用",
+        [(0, "projects", None), (1.3, "detail", (0.945, 0.334))],
     ),
     (
-        14,
-        "PROTECTION",
-        "明天还用？",
-        "加白名单",
-        ["为常用项目保留构建，", "下次接着编译。"],
-        "02",
-        "个项目受保护",
-        [
-            (0, "detail", None),
-            (1.25, "protected", (0.913, 0.157)),
-            (3.15, "whitelist", (0.09, 0.49)),
-        ],
+        16, "FILE DETAILS", "文件明细", "按大小排",
+        ["名称、路径和字节数，", "还有清理前的提醒。"],
+        "6", "个示例文件",
+        [(0, "detail", None), (1.1, "outputs", (0.811, 0.158))],
     ),
     (
-        19,
-        "PRESETS",
-        "三套预设",
-        "按需微调",
-        ["保守、均衡、积极，", "按闲置天数分级清理。"],
-        "7 / 15 / 30",
-        "均衡策略的天数",
-        [(0, "gentle", None), (2.2, "policy", (0.59, 0.173))],
+        21, "SEARCH", "搜一下", "找出视频",
+        ["输入 mp4，分清成片、", "文档素材和临时预览。"],
+        "3", "个匹配的视频",
+        [(0, "outputs", None), (1.1, "search-m", (0.37, 0.24)),
+         (1.48, "search-p", None), (1.86, "search-4", None)],
     ),
     (
-        25,
-        "PREVIEW",
-        "核对清单",
-        "再确认",
-        ["白名单项目已跳过。", "自动清理默认关闭。"],
-        "5.30 GiB",
-        "剩余 3 项预计回收",
-        [(0, "policy", None), (1.3, "plan", (0.83, 0.689))],
+        26, "SINGLE FILE", "只删一个", "临时预览",
+        ["核对完整路径和大小。", "永久删除无法撤销。"],
+        "4.50 MiB", "preview.mp4",
+        [(0, "search-4", None), (1.55, "confirm-file", (0.929, 0.568))],
     ),
     (
-        29,
-        "SHARED STORAGE",
-        "全局缓存",
-        "与工具链",
-        ["单独管理，手动确认。", "默认工具链受保护。"],
-        "Cargo",
-        "+ Rustup",
-        [(0, "cargo", None), (2.45, "rustup", (0.097, 0.35))],
+        32, "RESULT", "成片和素材", "都还在",
+        ["只移除选中的文件，", "其余内容原样保留。"],
+        "2", "个视频保留",
+        [(0, "confirm-file", None), (0.95, "removed", (0.666, 0.587))],
     ),
     (
-        34,
-        "LANGUAGE & UPDATES",
-        "中英界面",
-        "随时切换",
-        ["更新前校验签名和摘要。", "自动更新默认关闭。"],
-        "v0.3.0",
-        "单文件更新",
-        [
-            (0, "settings", None),
-            (1.65, "settings-en", (0.92, 0.137)),
-            (4.55, "settings", (0.842, 0.137)),
-        ],
+        36, "PROTECTION", "明天还用？", "加白名单",
+        ["保护常用项目，", "下次接着编译。"],
+        "02", "个项目受保护",
+        [(0, "detail", None), (1.2, "protected", (0.913, 0.157)), (2.65, "whitelist", (0.09, 0.49))],
     ),
     (
-        40,
-        "APPEARANCE",
-        "选个颜色",
-        "换种心情",
-        ["明暗模式和强调色", "都能跟随系统。"],
-        "15 + 1",
-        "预设与自定义颜色",
-        [
-            (0, "settings", None),
-            (0.88, "violet", (0.823, 0.691)),
-            (1.9, "dark", (0.594, 0.472)),
-            (2.8, "night", (0.09, 0.120)),
-        ],
+        40, "CLEANUP POLICY", "闲置构建", "分级清理",
+        ["先查看预计回收量。", "自动清理默认关闭。"],
+        "5.30 GiB", "剩余 3 个项目预计回收",
+        [(0, "policy", None), (1.35, "plan", (0.83, 0.689))],
     ),
 ]
 cuts = [c[0] for c in chapters] + [44, 50, 58, 66]
@@ -404,7 +360,7 @@ def footer(d, t, lit, note):
         fill="#007760" if lit else mint,
         width=4,
     )
-    text(d, (82, 1038), "RustSpace     /     v0.3.0", 23, muted, "en")
+    text(d, (82, 1038), "RustSpace     /     v0.3.1", 23, muted, "en")
     text(d, (1844, 1038), note, 22, muted, "regular", "rm")
 
 
@@ -432,7 +388,7 @@ def chapter(n, t):
             muted,
             "regular",
         )
-    show_at = {2: 1.4, 3: 2.4, 4: 1.5}.get(n, 0.25)
+    show_at = {2: 1.4, 3: 2.0, 4: 1.5, 5: 1.2, 6: 1.4, 7: 1.5}.get(n, 0.25)
     if u > show_at:
         y = 808 + int(70 * (1 - ease((u - show_at) / 0.58)))
         text(d, (x, y), metric, 65, fg, "heavy")
@@ -440,11 +396,11 @@ def chapter(n, t):
             d,
             (x + 2, y + 72),
             caption,
-            32 if n == 5 else 28,
+            28,
             accent,
-            "en" if n in [1, 5] else "regular",
+            "en" if n == 4 else "regular",
         )
-    footer(d, t, lit, "演示数据")
+    footer(d, t, lit, "界面使用演示数据   /   首条延迟实测于 macOS，62 个项目" if n == 0 else "演示数据")
     delay, name, _ = next(item for item in reversed(seq) if item[0] <= u)
     mouse = next(
         ((pos[0], pos[1], u - dt) for dt, _, pos in seq if pos and -0.87 < u - dt < 0),
@@ -455,16 +411,14 @@ def chapter(n, t):
     if name in ["detail", "protected"]:
         zoom = 1.23
         center = (0.6, 0.40)
-    if n == 3:
-        zoom = 1.23
-        center = (0.60, 0.30 + 0.16 * smooth((u - 2.5) / 2.8))
-    if n == 4 and name == "policy":
+    if name.startswith("scan") or name == "projects":
+        zoom, center = 1.23, (0.60, 0.40)
+    if name in ["outputs", "removed"] or name.startswith("search-"):
+        zoom, center = 1.23, (0.60, 0.40)
+    if name == "confirm-file":
+        zoom, center = 1.65, (0.50, 0.50)
+    if name == "policy":
         center = (0.5, 0.4)
-    if n == 6:
-        zoom = 1.23
-        center = (0.60, 0.30)
-    if n == 7 and name != "night":
-        center = (0.50, 0.398)
     panel(im, name, u - delay if delay else 1, zoom, center, entry, mouse)
     return im
 
@@ -504,8 +458,8 @@ def agent(t):
     d = ImageDraw.Draw(im, "RGBA")
     badge(d, 88, 224, "10    /    AGENT TOOLS", True)
     text(d, (82, 360), "让 AI 帮你", 81, ink)
-    text(d, (82, 468), "挑出闲置项目", 81, "#007760")
-    text(d, (89, 620), "先看清单，再授权清理。", 37, ink, "regular")
+    text(d, (82, 468), "检查项目产物", 81, "#007760")
+    text(d, (89, 620), "让它按路径和类型筛选。", 37, ink, "regular")
     text(d, (89, 697), "MCP 默认只读。", 37, ink, "regular")
     text(d, (89, 857), "CLI   /   MCP   /   Skill", 44, "#007760", "heavy")
     x = 757 + int(1120 * (1 - ease(u / 0.5)))
@@ -514,12 +468,12 @@ def agent(t):
         d.ellipse((x + 52 + i * 34, 229, x + 70 + i * 34, 247), fill=col)
     text(d, (x + 1010, 239), "RustSpace   /   MCP", 27, mint, "en", "rm")
     d.line((x + 46, 284, x + 1030, 284), fill="#397260", width=2)
-    text(d, (x + 57, 357), "“ 明天要用 atlas-studio，哪些项目能清？ ”", 40, "white")
+    text(d, (x + 57, 357), "“ 帮我查查项目里的视频，先别删。 ”", 40, "white")
     for i, (key, desc) in enumerate(
         [
-            ("rustspace_scan", "8 个项目，2 个受保护"),
-            ("rustspace_plan", "3 个候选，预计回收 5.30 GiB"),
-            ("rustspace_clean", "需要写入权限和确认，尚未执行"),
+            ("rustspace_scan", "找到 atlas-studio"),
+            ("rustspace_files", "筛选视频，确认所在目录和大小"),
+            ("rustspace_delete_file", "默认未启用，未执行删除"),
         ]
     ):
         k = ease((u - 0.95 - i * 1.6) / 0.55)
@@ -542,7 +496,7 @@ def footprint(t):
     text(d, (82, 324), "小工具，一个文件就够了。", 83, ink)
     text(d, (90, 454), "桌面版文件大小", 37, "#007760")
     for i, (os, sz) in enumerate(
-        [("macOS   arm64", 6.20), ("Windows   x64", 6.47), ("Linux   x64", 9.88)]
+        [("macOS   arm64", 6.42), ("Windows   x64", 6.71), ("Linux   x64", 10.13)]
     ):
         k = ease((u - 0.22 - i * 0.18) / 1.15)
         y = 562 + i * 137
@@ -555,16 +509,16 @@ def footprint(t):
             )
     x = 991 + int(970 * (1 - ease((u - 0.68) / 0.78)))
     d.rounded_rectangle((x, 427, x + 850, 929), 46, fill=ink)
-    text(d, (x + 53, 508), "4,000 个模拟项目", 43, "white")
-    text(d, (x + 49, 653), "53.27", 147, mint, "heavy")
-    text(d, (x + 554, 676), "MiB", 72, mint, "en")
-    text(d, (x + 55, 773), "物理内存占用中位数", 40, "white")
-    text(d, (x + 55, 855), "长列表按可见范围绘制。", 32, "#c3e0d8", "regular")
+    text(d, (x + 53, 508), "CLI 流式扫描 · 62 个项目", 43, "white")
+    text(d, (x + 49, 653), "6.36", 147, mint, "heavy")
+    text(d, (x + 433, 676), "MiB", 72, mint, "en")
+    text(d, (x + 55, 773), "扫描进程峰值物理内存", 40, "white")
+    text(d, (x + 55, 855), "限量并发，分批返回结果。", 32, "#c3e0d8", "regular")
     footer(
         d,
         t,
         True,
-        "内存实测   /   Apple M5  ·  macOS 27.2.1  ·  1024 × 704  ·  8 页轮换 36 秒  ·  9 次采样",
+        "CLI 实测   /   Apple M5  ·  每 5 ms 采样  ·  3 轮峰值中位数  ·  不含 GUI 及子进程",
     )
     return im
 
@@ -601,29 +555,7 @@ def frame(t):
 
 if __name__ == "__main__":
     if "preview" in sys.argv:
-        for t in (
-            2,
-            6,
-            8,
-            12,
-            16,
-            18,
-            20,
-            23,
-            25.8,
-            28,
-            30,
-            33,
-            35,
-            37,
-            41,
-            42.6,
-            43.6,
-            47,
-            55,
-            63,
-            69,
-        ):
+        for t in (2, 5, 7.5, 10, 12, 14, 18, 22, 24, 27, 29, 34, 37.8, 39.2, 42.8, 47, 56, 63, 69):
             frame(t).resize((960, 540)).save(D / f"preview-{t}.png")
         sys.exit()
     dest = pathlib.Path("docs/media/RustSpace.mp4")
@@ -662,7 +594,7 @@ if __name__ == "__main__":
         "-movflags",
         "+faststart",
         "-metadata",
-        "title=RustSpace v0.3.0 · Rust 项目磁盘管理",
+        "title=RustSpace v0.3.1 · Rust 项目磁盘管理",
         str(D / dest.name),
     ]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)

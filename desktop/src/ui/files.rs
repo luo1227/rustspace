@@ -29,6 +29,10 @@ impl Drop for Browser {
 }
 
 impl Browser {
+    #[cfg(test)]
+    pub(super) fn ready(&self) -> bool {
+        !self.loading && self.failure.is_none()
+    }
     pub(super) fn new(root: &Path, c: &Config) -> Self {
         let (tx, rx) = mpsc::sync_channel(12);
         let progress = Arc::new(Progress::default());

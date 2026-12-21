@@ -1,4 +1,4 @@
-//! Marketing captures use a fixed fixture. No file discovery or live operations.
+//! Marketing captures use synthetic projects. File operations stay in a disposable fixture.
 use super::*;
 use cpui_test::{Harness, Role, Setup};
 use std::{fs, path::PathBuf};
@@ -148,9 +148,108 @@ fn publication() {
     };
     capture(&mut h, "overview");
     h.click(Role::Button, "全部项目");
+    if motion {
+        let complete = std::mem::take(&mut h.app.r);
+        h.app.rows = None;
+        h.app.stats = None;
+        let (tx, rx) = mpsc::channel();
+        let (rows, read) = mpsc::sync_channel(16);
+        let progress = Arc::new(Progress::default());
+        progress.found.store(8, Relaxed);
+        h.app.job = Some(Job {
+            progress: progress.clone(),
+            rx,
+            writing: false,
+            preview: Some(Preview {
+                previous: Arc::default(),
+                rows: read,
+            }),
+        });
+        for (step, i) in [5, 3, 1, 7, 0, 2, 4, 6].into_iter().enumerate() {
+            rows.send(complete.projects[i].clone()).unwrap();
+            progress.dirs.store((step + 1) * 2048, Relaxed);
+            for n in 0..16 {
+                h.advance(Duration::from_micros(33333));
+                save(&h, &frames.join(format!("scan{step}-{n:02}.png")));
+            }
+            if step == 4 {
+                save(&h, &images.join("stream.png"))
+            }
+        }
+        tx.send((h.app.c.clone(), Ok((*complete).clone()), String::new()))
+            .unwrap();
+        h.frame();
+        assert!(h.app.job.is_none());
+    }
     capture(&mut h, "projects");
     h.click(Role::Button, "详情 atlas-studio");
     capture(&mut h, "detail");
+    if motion {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap().join("atlas-studio");
+        let preview = ".work/preview.mp4";
+        let items = [
+            ("Cargo.toml", 0),
+            ("exports/launch.mp4", 6946816),
+            ("docs/media/intro.mp4", 3407872),
+            (preview, 4718592),
+            ("docs/images/cover.png", 624640),
+            ("assets/icon.png", 20480),
+            ("dist/press-kit.zip", 3903488),
+        ];
+        for (name, bytes) in items {
+            let path = root.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::File::create(path).unwrap().set_len(bytes).unwrap();
+        }
+        h.app.browser = Some(files::Browser::new(&root, &h.app.c));
+        let wait_for_files = |h: &mut Harness<Window>| {
+            for _ in 0..100 {
+                h.frame();
+                if h.app.browser.as_ref().unwrap().ready() {
+                    h.settle();
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            panic!("File inventory did not complete");
+        };
+        wait_for_files(&mut h);
+        capture(&mut h, "outputs");
+        save(&h, &images.join("project-files.png"));
+        h.click(Role::TextInput, "搜索文件名或相对路径");
+        for ch in ["m", "p", "4"] {
+            h.type_text(ch);
+            capture(&mut h, &format!("search-{ch}"));
+        }
+        let label = format!("删除 {}", Path::new(".work").join("preview.mp4").display());
+        h.click(Role::Button, &label);
+        let actual = h.app.ask.clone().unwrap();
+        let Task::File(real, row) = &actual else {
+            panic!("Expected single-file confirmation")
+        };
+        assert_eq!(real, &root);
+        assert_eq!(row.path, Path::new(preview));
+        // Only the public fixture path is shown in the capture.
+        h.app.ask = Some(Task::File(h.app.r.projects[0].root.clone(), row.clone()));
+        capture(&mut h, "confirm-file");
+        save(&h, &images.join("single-file.png"));
+        h.click(Role::Button, "永久删除");
+        assert!(!h.app.live);
+        // The harness disables live jobs. Apply the exact original row here,
+        // without starting a system scan or writing real preferences.
+        h.app.message = apply(&h.app.c, &h.app.r, &actual).unwrap();
+        for (name, _) in items {
+            assert_eq!(root.join(name).exists(), name != preview)
+        }
+        h.app.browser.as_mut().unwrap().refresh(&h.app.c);
+        wait_for_files(&mut h);
+        capture(&mut h, "removed");
+        assert!(h.find(Role::Button, &label).is_none());
+        h.click(Role::Button, "返回详情");
+        h.app.message.clear();
+        h.settle();
+    }
     h.click(Role::Button, "加入白名单");
     capture(&mut h, "protected");
     h.click(Role::Tab, "目录与白名单");

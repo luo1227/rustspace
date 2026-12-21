@@ -2,7 +2,7 @@
 
 [首页](../README.md) · [Skill](../skills/rustspace/SKILL.md) · [命令行](cli.md) · [隐私说明](../PRIVACY.md)
 
-下载 [v0.3.0 或更高版本](https://github.com/luo1227/rustspace/releases/latest)。同一个桌面程序可以直接打开 GUI、输出 JSON 或作为本地 MCP 服务器启动。下文以 `rustspace` 代指可执行文件，使用下载版时替换为实际路径。无需 Python、Node 或模型密钥。
+下载 [v0.3.1 或更高版本](https://github.com/luo1227/rustspace/releases/latest)。同一个桌面程序可以直接打开 GUI、输出 JSON 或作为本地 MCP 服务器启动。下文以 `rustspace` 代指可执行文件，使用下载版时替换为实际路径。无需 Python、Node 或模型密钥。
 
 ## 先问一个问题
 

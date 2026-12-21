@@ -5,29 +5,35 @@
   <p><a href="https://github.com/luo1227/rustspace/releases/latest"><b>下载桌面版</b></a> · <a href="docs/media/RustSpace.mp4">观看 72 秒宣传片</a> · <a href="docs/guide.md">图文教程</a> · <a href="docs/agent.md">Agent 接入</a> · <a href="README.en.md">English</a></p>
 </div>
 
-[![RustSpace v0.3.0 完整演示，点击播放带轻音乐的高清版](docs/media/RustSpace.webp)](docs/media/RustSpace.mp4)
+[![RustSpace v0.3.1 完整演示，点击播放带轻音乐的高清版](docs/media/RustSpace.webp)](docs/media/RustSpace.mp4)
 
-[带轻音乐的 1080p 版](docs/media/RustSpace.mp4) · [下载 MP4](https://github.com/luo1227/rustspace/releases/download/v0.3.0/RustSpace.mp4) · [分段说明](docs/video.md)
+[带轻音乐的 1080p 版](docs/media/RustSpace.mp4) · [下载 MP4](https://github.com/luo1227/rustspace/releases/download/v0.3.1/RustSpace.mp4) · [分段说明](docs/video.md)
 
 有的项目几个月没动，有的明天还要接着编译。RustSpace 可以列出每个项目用了多少空间、最近何时修改、按当前策略能回收多少。**首次启动只扫描，自动清理默认关闭。**
 
-## 查看项目里的单个文件
+## 边扫描，边查看项目
 
-从源码构建的 v0.3.1 可边扫描边浏览已完成的项目，命令行可用 `rustspace --stream ./Code` 逐行读取 JSON。桌面版增加了「项目管理 → 详情 → 文件明细」。按大小查看 `target` 构建文件、常见输出目录、图片、视频、音频和归档，按名称或路径搜索。每行列出大小、相对路径和清理建议。可以单独确认删除一个文件。新增的项目媒体不会被纳入自动清理。[查看界面与范围说明](docs/guide.md#files)
+每统计完一个项目，它就会出现在列表中。扫描过程中可搜索、打开详情，后续结果到达时会自动调整排行。停止扫描会恢复上一次完整结果。
+
+打开 **项目管理 → 详情 → 文件明细**，可以按名称和路径搜索构建文件、图片、视频、音频和发布包。比如输入 `mp4`，就能对照路径、大小和保留建议，区分临时预览和文档引用的成片。
+
+![筛选文件前的项目明细，包含相对路径、大小和保留建议](docs/images/project-files.png)
+
+**单文件删除需要单独确认，无法撤销。** 删除前会再次检查文件状态、白名单和相关构建锁。新增的媒体明细不会扩大自动清理范围。[查看分步演示和扫描范围](docs/guide.md#files)
 
 ## 小工具，一个文件就够了
 
-RustSpace 用 Rust 扫描磁盘、执行清理，桌面界面由 CPUI 和 CPUI Material 绘制。项目列表按可见范围绘制。在 Apple M5 上载入 4,000 个模拟项目并轮换 8 个页面，v0.3.0 的物理内存占用中位数为 **53.27 MiB**。[查看采样条件和原始读数](VALIDATION.md#footprint)
+Rust 负责扫描和清理，CPUI 与 CPUI Material 绘制桌面界面。列表只绘制可见行。在一台 Apple M5 Mac 上扫描 62 个项目，CLI 流式模式首条结果延迟中位数为 **7.86 毫秒**，完整输出约 **1.06 秒**。扫描进程峰值物理内存中位数为 **6.36 MiB**，不含桌面窗口和子进程。[测试条件和数据](VALIDATION.md#footprint)
 
 ## 单文件下载
 
 每个平台只需下载**一个可执行文件**。无需安装 Rust、独立运行时或更新器即可启动。程序会在用户目录保存偏好和历史，运行时不需要旁边放置配置文件或语言包。
 
-| 平台 | 文件 | v0.3.0 体积 | 启动 |
+| 平台 | 文件 | v0.3.1 体积 | 启动 |
 | --- | --- | ---: | --- |
-| macOS · Apple Silicon | [RustSpace-macOS-arm64](https://github.com/luo1227/rustspace/releases/latest/download/RustSpace-macOS-arm64) | 6.20 MiB | 授予执行权限后运行 |
-| Windows · x64 | [RustSpace-Windows-x64.exe](https://github.com/luo1227/rustspace/releases/latest/download/RustSpace-Windows-x64.exe) | 6.47 MiB | 双击运行 |
-| Linux · x64 | [RustSpace-Linux-x64](https://github.com/luo1227/rustspace/releases/latest/download/RustSpace-Linux-x64) | 9.88 MiB | 授予执行权限后运行，需要 glibc 和桌面环境 |
+| macOS · Apple Silicon | [RustSpace-macOS-arm64](https://github.com/luo1227/rustspace/releases/latest/download/RustSpace-macOS-arm64) | 6.42 MiB | 授予执行权限后运行 |
+| Windows · x64 | [RustSpace-Windows-x64.exe](https://github.com/luo1227/rustspace/releases/latest/download/RustSpace-Windows-x64.exe) | 6.71 MiB | 双击运行 |
+| Linux · x64 | [RustSpace-Linux-x64](https://github.com/luo1227/rustspace/releases/latest/download/RustSpace-Linux-x64) | 10.13 MiB | 授予执行权限后运行，需要 glibc 和桌面环境 |
 
 [安装与校验](docs/guide.md#install) · [所有版本](https://github.com/luo1227/rustspace/releases) · [校验值](https://github.com/luo1227/rustspace/releases/latest/download/SHA256SUMS)
 
@@ -38,7 +44,9 @@ RustSpace 用 Rust 扫描磁盘、执行清理，桌面界面由 CPUI 和 CPUI M
 直接打开是桌面应用。同一个文件也能输出 JSON 或启动本地 MCP 服务。把下面的 `rustspace` 换成实际程序路径。
 
 ```sh
+rustspace --stream ./Code
 rustspace --json scan ./Code
+rustspace --json files ./Code/my-project video
 rustspace --json plan ./Code
 rustspace --mcp ./Code
 ```

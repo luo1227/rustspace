@@ -6,11 +6,17 @@ RustSpace finds Cargo projects, ranks their build directories by size and previe
 
 [![72-second RustSpace demonstration, click for HD with music](docs/media/RustSpace.webp)](docs/media/RustSpace.mp4)
 
-[Download the 1080p video](https://github.com/luo1227/rustspace/releases/download/v0.3.0/RustSpace.mp4) · [English interface](docs/images/overview-en.png)
+[Download the 1080p video](https://github.com/luo1227/rustspace/releases/download/v0.3.1/RustSpace.mp4) · [English interface](docs/images/overview-en.png)
+
+## See projects as they finish scanning
+
+Search completed projects while the list grows. Open **Projects → Details → Files** to inspect names, relative paths, sizes and cleanup advice. Search for `mp4` to distinguish temporary previews from published videos. Confirming permanent deletion removes only the selected file. Media discovery leaves the automatic cleanup policy unchanged.
+
+Use `rustspace --stream ./Code` to read one JSON line per completed project, followed by a summary. Use `rustspace --json files ./Code/my-project video` for a list of videos.
 
 ## A single executable
 
-RustSpace uses Rust for scanning and cleanup, with CPUI and CPUI Material for the desktop interface. The v0.3.0 executables are 6.20 MiB on macOS arm64, 6.47 MiB on Windows x64 and 9.88 MiB on Linux x64. The project list renders rows on demand. In one Apple M5 run with 4,000 synthetic projects, the median physical footprint across nine samples was **53.27 MiB**. [Test conditions and readings](VALIDATION.md#footprint)
+RustSpace uses Rust for scanning and cleanup, with CPUI and CPUI Material for the desktop interface. The v0.3.1 executables are 6.42 MiB on macOS arm64, 6.71 MiB on Windows x64 and 10.13 MiB on Linux x64. The project list renders rows on demand. In a 62-project scan on an Apple M5 Mac, the streaming CLI returned its first row in **7.86 ms** and finished in **1.06 s**. Median peak physical footprint was **6.36 MiB** for the CLI process alone. [Test conditions and readings](VALIDATION.md#footprint)
 
 ## Agent tools
 
@@ -27,7 +33,7 @@ Run the same executable with `--json scan DIR` for a ranked report or `--json pl
 }
 ```
 
-The default tools are read-only. Alongside `rustspace_scan` and `rustspace_plan`, the v0.3.1 source build offers `rustspace_files`. Use **Projects → Details → Files** or `rustspace --json files PROJECT video` to inspect individual outputs. Listed sizes are logical bytes. Check references and backups before deleting media. Single-file removal requires a separate `--allow-delete-file` grant and confirmation of one exact row from the latest file page. Use `next_offset` as the next page's `offset`. Totals cover all pages. Paths and usage data go to your client. Choose a trusted directory.
+The default tools are read-only. Alongside `rustspace_scan` and `rustspace_plan`, v0.3.1 provides `rustspace_files`. Use **Projects → Details → Files** or `rustspace --json files PROJECT video` to inspect individual outputs. Listed sizes are logical bytes. Check references and backups before deleting media. Single-file removal requires a separate `--allow-delete-file` grant and confirmation of one exact row from the latest file page. Use `next_offset` as the next page's `offset`. Totals cover all pages. Paths and usage data go to your client. Choose a trusted directory.
 
 To permit permanent cleanup, append `"--allow-clean"` to the server arguments. Keep client approval enabled. After authorization, call `rustspace_clean` with one `plan_id` from the latest preview and `confirm: true`. With the JSON CLI use `--json clean DIR PLAN_ID --confirm`. Both recheck eligibility and protected paths. Preview again after each execution. Shared Cargo caches and Rustup are excluded.
 

@@ -1,6 +1,6 @@
-# RustSpace 0.3.0 发布验证
+# RustSpace 0.3.1 发布验证
 
-[三平台源码构建与测试](https://github.com/luo1227/rustspace/actions/runs/50760299308)与[候选文件验收](https://github.com/luo1227/rustspace/actions/runs/50760299376)均已通过。三个系统的运行器使用发布草稿中的对应可执行文件，核对版本、摘要、JSON、MCP 和临时项目清理重建。未在 Windows 和 Linux 上进行手动图形界面验收。
+[三平台源码测试](https://github.com/luo1227/rustspace/actions/runs/50764936585)已通过。Windows、Linux 与 macOS 运行器均完成原生核心测试、命令行构建、流式输出、MCP 和临时项目清理重建。[候选桌面包与正式发布检查](https://github.com/luo1227/rustspace/actions/workflows/release-check.yml)另行验证同一批可执行文件。未在 Windows 和 Linux 上进行手动图形界面验收。
 
 ## 桌面端
 
@@ -28,7 +28,7 @@ target/release/rustspace --lang en --plan .
 
 ## Agent 验证
 
-`python3 scripts/agent-smoke.py target/release/rustspace` 在临时目录验证 JSON 和 MCP。覆盖两种权限、目录范围、保护项目、过期编号、分页、重复请求和原有配置保留。使用 Python MCP SDK 与 macOS 单文件版建立 stdio 会话，完成初始化、工具发现、扫描和预览。桌面包另做版本一致性检查。
+`python3 scripts/agent-smoke.py target/release/rustspace` 在临时目录验证 JSON 和 MCP。覆盖只读访问、单项目清理与单文件删除的独立权限、目录范围、保护项目、过期编号、分页、重复请求和原有配置保留。通过本机 Codex 验证默认只读工具列表和按项目查询视频、图片与构建文件。桌面包另做版本一致性检查。
 
 ## 更新与发布
 
@@ -45,13 +45,27 @@ target/release/rustspace --lang en --plan .
 
 ## 宣传片中的体积与内存
 
-宣传片使用 v0.3.0 正式版。三个本地发布文件均通过同版本 `SHA256SUMS` 校验，按文件字节数除以 1,048,576 换算。
+三个桌面版程序按文件字节数除以 1,048,576 换算。可用对应版本的 `SHA256SUMS` 核验下载文件。
 
 | 可执行文件 | 字节 | MiB |
 | --- | ---: | ---: |
-| RustSpace-macOS-arm64 | 6,496,048 | 6.20 |
-| RustSpace-Windows-x64.exe | 6,782,464 | 6.47 |
-| RustSpace-Linux-x64 | 10,359,592 | 9.88 |
+| RustSpace-macOS-arm64 | 6,734,272 | 6.42 |
+| RustSpace-Windows-x64.exe | 7,032,832 | 6.71 |
+| RustSpace-Linux-x64 | 10,623,016 | 10.13 |
+
+### 62 个真实项目的 CLI 对照测试
+
+在 Apple M5 Mac 上对同一目录交替运行流式改动前后的 Release CLI。扫描覆盖 46,417 个目录。每种方式各运行四轮，预热一轮后取其余三轮中位数。首行延迟计入进程启动，旧版首行为最终摘要，流式首行为首个已完成项目。每 5 毫秒使用 `proc_pid_rusage` 采样一次扫描进程，取每轮峰值后计算中位数。结果不含 GUI 和子进程。
+
+| 模式 | 首行延迟 | 总耗时 | 峰值物理内存 | 峰值 RSS |
+| --- | ---: | ---: | ---: | ---: |
+| 优化前 `--scan` | 2,899.09 ms | 2,899.72 ms | 6.38 MiB | 11.33 MiB |
+| 新版 `--scan` | 966.93 ms | 967.60 ms | 6.62 MiB | 11.61 MiB |
+| 新版 `--stream` | 7.86 ms | 1,064.79 ms | 6.36 MiB | 11.33 MiB |
+
+预热时有一个构建目录的占用波动约 1 MiB。稳定后按页比对新旧程序的项目记录，62 条全部一致，合计 51,591,168,000 字节，读取错误为零。不同文件系统、磁盘、系统缓存和并发编译会影响结果。
+
+### 历史记录 · v0.3.0 桌面窗口
 
 在 Apple M5、macOS 27.2.1 上运行 macOS arm64 正式版，窗口为 1024 × 704 逻辑点。脚本在临时目录创建 4,000 个模拟项目，每个项目含 Cargo 清单、缓存标记和一个 4 KiB 模拟构建文件。配置目录、Cargo 和 Rustup 目录均与项目隔离。预检确认识别 4,000 个项目，读取错误为 0。测试窗口每 0.5 秒切换一页，在 8 页间循环 36 秒。
 
@@ -60,9 +74,9 @@ target/release/rustspace --lang en --plan .
 | 物理内存占用（MiB） | 57.14 | 47.13 | 53.14 | 53.36 | 53.27 | 53.28 | 53.24 | 53.22 | 53.27 |
 | RSS（MiB） | 134.97 | 137.84 | 146.77 | 147.14 | 147.02 | 147.03 | 146.98 | 146.94 | 146.98 |
 
-片中 **53.27 MiB** 为 macOS `proc_pid_rusage` 返回的 `ri_phys_footprint` 中位数。同期驻留集大小（RSS）中位数为 146.98 MiB。采样反映本次界面轮换，无法推断扫描峰值、其他操作系统的内存占用或每个项目的固定成本。窗口尺寸、显示缩放和系统缓存均可能影响结果。
+旧版界面的 **53.27 MiB** 为 macOS `proc_pid_rusage` 返回的 `ri_phys_footprint` 中位数。同期驻留集大小（RSS）中位数为 146.98 MiB。采样反映本次界面轮换，无法推断扫描峰值、其他操作系统的内存占用或每个项目的固定成本。窗口尺寸、显示缩放和系统缓存均可能影响结果。
 
-同一份二进制在相同设置下第二次测试，物理内存占用中位数为 58.63 MiB。宣传片显示首次运行的读数。
+同一份二进制在相同设置下第二次测试，物理内存占用中位数为 58.63 MiB。旧版宣传片显示首次运行的读数。
 
 在 macOS 上运行以下命令复测。省略 `--projects` 会使用空目录。
 

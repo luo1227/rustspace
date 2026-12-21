@@ -1,5 +1,13 @@
 # 更新日志
 
+## [0.3.1](https://github.com/luo1227/rustspace/releases/tag/v0.3.1)
+
+- 项目逐个显示，文件明细分批加载。扫描时可以搜索和查看详情，停止后恢复上一份完整结果。命令行新增 `--stream`。
+- 项目发现、目录统计和缓存读取可并行执行。限制并发和队列长度，macOS 批量读取目录元数据，Linux 按已打开的目录查询文件。
+- 文件明细显示名称、相对路径、字节数和保留建议。支持构建文件、图片、视频、音频和归档。单文件删除需明确确认，执行前再次校验。
+- 新增 `--json files`、`--json delete-file`、`rustspace_files` 和 `rustspace_delete_file`。MCP 默认只读，单文件删除与策略清理分开授权。
+- 更新中英文说明、Skill、图文教程和 72 秒轻音乐演示。
+
 ## [0.3.0](https://github.com/luo1227/rustspace/releases/tag/v0.3.0)
 
 - 桌面版和独立 CLI 新增分页 JSON 输出、默认只读的本地 MCP 服务和可安装的 [RustSpace Skill](skills/rustspace/SKILL.md)。授权清理按项目执行，使用最新预览编号，执行前复核规则和保护状态。
