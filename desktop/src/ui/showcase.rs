@@ -158,6 +158,12 @@ fn publication() {
     h.resize(1120, 980);
     h.settle();
     h.click(Role::Tab, "清理策略");
+    if motion {
+        h.settle();
+        h.click(Role::Button, "保守");
+        capture(&mut h, "gentle");
+        h.click(Role::Button, "均衡 · 推荐");
+    }
     capture(&mut h, "policy");
     h.scroll_at((510., 500.), 0., 480.);
     h.settle();
@@ -173,6 +179,12 @@ fn publication() {
     h.settle();
     h.click(Role::Tab, "设置");
     capture(&mut h, "settings");
+    if motion {
+        h.click(Role::RadioButton, "English");
+        capture(&mut h, "settings-en");
+        h.click(Role::RadioButton, "简体中文");
+        h.settle();
+    }
     h.click(Role::RadioButton, "紫罗兰");
     capture(&mut h, "violet");
     h.click(Role::RadioButton, "深色");

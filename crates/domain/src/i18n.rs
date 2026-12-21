@@ -172,7 +172,7 @@ pub fn history(event: &str) -> std::borrow::Cow<'_, str> {
         .or_else(|| parts[0].strip_prefix("Cleaned "))
         && let Some(size) = parts.get(1)
     {
-        for (_, zh, _) in crate::global::CACHES {
+        for (_, zh, _) in crate::CACHES {
             let en = english_status(zh);
             if name == zh || name == en {
                 return Cow::Owned(tf!("已清理 {} · {}", "Cleaned {} · {}", tr(zh, en), size));

@@ -1,0 +1,12 @@
+[package]
+name = "rustspace-cleanup"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+rustspace-domain.workspace = true
+rustspace-inventory.workspace = true

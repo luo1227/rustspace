@@ -1,0 +1,14 @@
+[package]
+name = "rustspace-domain"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+sys-locale = "0.3"
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true

@@ -1,5 +1,5 @@
-use crate::{global, model::*};
-use crate::{i18n::tr, tf};
+use crate::global;
+use rustspace_domain::{i18n::tr, model::*, tf};
 use std::{
     collections::HashSet,
     fs::{self, Metadata},
@@ -133,7 +133,7 @@ pub struct Inventory {
     pub profiles: Vec<PathBuf>,
 }
 impl Inventory {
-    fn add(
+    fn add<const COLLECT: bool>(
         &mut self,
         path: PathBuf,
         level: Option<Level>,
@@ -142,12 +142,12 @@ impl Inventory {
     ) -> io::Result<()> {
         let n = m.bytes(&path, progress)?;
         self.project.parts[level.map_or(3, |v| v as usize)] += n;
-        if let Some(l) = level {
+        if COLLECT && let Some(l) = level {
             self.units.push((l, path))
         }
         Ok(())
     }
-    fn visit(
+    fn visit<const COLLECT: bool>(
         &mut self,
         dir: &Path,
         cross: bool,
@@ -197,7 +197,7 @@ impl Inventory {
                     } else {
                         None
                     };
-                    self.add(p, stage, m, progress)?;
+                    self.add::<COLLECT>(p, stage, m, progress)?;
                 }
             } else if !cross
                 && name.matches('-').count() >= 2
@@ -206,7 +206,7 @@ impl Inventory {
                     .iter()
                     .any(|profile| real_dir(&path.join(profile)))
             {
-                self.visit(&path, true, m, progress)?;
+                self.visit::<COLLECT>(&path, true, m, progress)?;
             } else {
                 let stage = if name == "doc"
                     && real_dir(&path)
@@ -217,13 +217,24 @@ impl Inventory {
                 } else {
                     None
                 };
-                self.add(path, stage, m, progress)?;
+                self.add::<COLLECT>(path, stage, m, progress)?;
             }
         }
         Ok(())
     }
 }
 pub fn inventory(
+    root: &Path,
+    target: &Path,
+    source: u64,
+    progress: &Progress,
+) -> io::Result<Inventory> {
+    inspect_project::<true>(root, target, source, progress)
+}
+
+// Normal scans only need totals. Keep paths to individual artifacts exclusively
+// for the cleanup rechecks, using the very same classification and size logic.
+fn inspect_project<const COLLECT: bool>(
     root: &Path,
     target: &Path,
     source: u64,
@@ -247,7 +258,7 @@ pub fn inventory(
             "无独立构建"
         });
     } else {
-        inv.visit(target, false, &mut m, progress)?;
+        inv.visit::<COLLECT>(target, false, &mut m, progress)?;
         inv.project.updated = source.max(m.updated);
         inv.project.blocked = if m.errors > 0 {
             Some("读取不完整")
@@ -427,6 +438,15 @@ impl Discover<'_> {
     }
 }
 pub fn scan(c: &Config, progress: &Progress) -> io::Result<Report> {
+    scan_inner(c, progress, true)
+}
+
+/// Restrict discovery to project builds and skip global caches and rustup processes.
+pub fn projects_only(c: &Config, progress: &Progress) -> io::Result<Report> {
+    scan_inner(c, progress, false)
+}
+
+fn scan_inner(c: &Config, progress: &Progress, globals: bool) -> io::Result<Report> {
     let start = Instant::now();
     let skip = [
         cargo_home().join("registry"),
@@ -466,11 +486,14 @@ pub fn scan(c: &Config, progress: &Progress) -> io::Result<Report> {
         }
     }
     // Limit simultaneous tree walks, even for thousands of manifests.
+    drop(d.seen);
+    let count = d.queue.len();
     let queue = std::sync::Mutex::new(d.queue);
-    let projects = std::sync::Mutex::new(Vec::new());
+    let projects = std::sync::Mutex::new(Vec::with_capacity(count));
     let workers = std::thread::available_parallelism()
         .map_or(2, usize::from)
-        .clamp(1, 4);
+        .clamp(1, 4)
+        .min(count);
     std::thread::scope(|scope| {
         for _ in 0..workers {
             scope.spawn(|| {
@@ -479,7 +502,7 @@ pub fn scan(c: &Config, progress: &Progress) -> io::Result<Report> {
                     else {
                         break;
                     };
-                    let mut project = inventory(&root, &target, updated, progress)
+                    let mut project = inspect_project::<false>(&root, &target, updated, progress)
                         .map(|inv| inv.project)
                         .unwrap_or_else(|_| Project {
                             root,
@@ -495,7 +518,11 @@ pub fn scan(c: &Config, progress: &Progress) -> io::Result<Report> {
                 }
             });
         }
-        global::inspect(&mut d.report, &d.pins, progress)
+        if globals {
+            global::inspect(&mut d.report, &d.pins, progress)
+        } else {
+            progress.check()
+        }
     })?;
     d.report.projects = projects.into_inner().unwrap();
     d.report.errors += d
@@ -511,4 +538,37 @@ pub fn scan(c: &Config, progress: &Progress) -> io::Result<Report> {
     d.report.scanned = progress.dirs.load(Relaxed);
     d.report.elapsed = start.elapsed().as_secs_f32();
     Ok(d.report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn summary_matches_cleanup_inventory_without_retaining_artifact_paths() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let target = root.join("target");
+        let debug = target.join("debug");
+        fs::create_dir_all(debug.join("incremental")).unwrap();
+        fs::write(
+            target.join("CACHEDIR.TAG"),
+            "Signature: 8a477f597d28d172789f06886806bc55\n# created by cargo",
+        )
+        .unwrap();
+        fs::write(debug.join(".cargo-lock"), "").unwrap();
+        fs::write(debug.join("incremental/data"), [1; 8192]).unwrap();
+        fs::write(debug.join("demo.d"), [2; 4096]).unwrap();
+        fs::write(debug.join("keep.txt"), [3; 4096]).unwrap();
+
+        let progress = Progress::default();
+        let summary = inspect_project::<false>(root, &target, 0, &progress).unwrap();
+        let full = inventory(root, &target, 0, &progress).unwrap();
+        assert_eq!(summary.project.parts, full.project.parts);
+        assert_eq!(summary.project.updated, full.project.updated);
+        assert_eq!(summary.project.blocked, None);
+        assert!(summary.units.is_empty());
+        assert_eq!(full.units.len(), 2);
+        assert!(debug.join("incremental/data").exists());
+    }
 }

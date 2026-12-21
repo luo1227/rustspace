@@ -1,8 +1,11 @@
-use crate::{global, model::*, scan::*};
-use crate::{
+use crate::global;
+use rustspace_domain::{
+    CACHES,
     i18n::{status, tr},
+    model::*,
     tf,
 };
+use rustspace_inventory::scan::*;
 use std::{fs, io, path::PathBuf};
 
 pub type Plan = Vec<(PathBuf, Level, u64)>;
@@ -20,7 +23,8 @@ impl Task {
     pub fn description(&self) -> String {
         match self {
             Self::Projects(v)|Self::Policy(v)=>tf!("将清理 {} 个项目，预计可回收 {}。仅删除所选级别的构建产物。删除无法撤销，下次构建需要重新编译。","Clean {} project(s) and reclaim an estimated {}? Only the selected build tiers will be deleted. This cannot be undone. Rebuilding will take longer.",v.len(),size(v.iter().map(|p|p.2).sum())),
-            Self::Cache(i,n)=>tf!("移除 {} 中的全部内容（{}）。{}。删除无法撤销。","Delete everything in {} ({})? {}. This cannot be undone.",cargo_home().join(global::CACHES[*i].0).display(),size(*n),status(global::CACHES[*i].2)),
+            Self::Cache(i,_) if *i >= CACHES.len() => tr("未知缓存类型", "Unknown cache category").into(),
+            Self::Cache(i,n)=>tf!("移除 {} 中的全部内容（{}）。{}。删除无法撤销。","Delete everything in {} ({})? {}. This cannot be undone.",cargo_home().join(CACHES[*i].0).display(),size(*n),status(CACHES[*i].2)),
             Self::Target(name,triple)=>tf!("移除 {name} 的 {triple} 标准库。之后为该平台构建需重新安装目标。","Remove the {triple} standard library from {name}? Reinstall it to build for that target again."),
             Self::Tool(name)=>tf!("调用 rustup 卸载 {name} 及其组件。扫描范围之外的项目可能依赖此版本。","Uninstall {name} and its components with rustup? Unscanned projects might depend on this version."),
             Self::Schedule(true)=>tr("在当前账户注册每小时检查一次的系统任务。仅在开启自动清理且距上次执行已满 24 小时时清理。请将应用留在当前安装位置。","Register an hourly check for this account. Cleanup only runs when enabled and at least 24 hours after the previous run. Keep this app in its current location.").into(),
@@ -28,6 +32,11 @@ impl Task {
             Self::Auto=>tr("每隔 24 小时按当前规则删除闲置项目的构建产物。仅处理扫描范围内且不在白名单的项目。开启后立即检查一次。","Check now and every 24 hours. Remove eligible build artifacts in your scan folders. Protected projects are skipped.").into(),
         }
     }
+}
+
+/// Execute one policy-selected project, preserving the error if verification fails.
+pub fn clean_eligible(c: &Config, p: &Project, level: Level) -> io::Result<()> {
+    project(c, p, level, p.reclaim(level), true)
 }
 
 fn project(c: &Config, p: &Project, l: Level, n: u64, automatic: bool) -> io::Result<()> {
@@ -105,7 +114,7 @@ pub fn apply(c: &Config, r: &Report, task: &Task) -> io::Result<String> {
             Ok(tf!(
                 "已清理 {} · {}",
                 "Cleaned {} · {}",
-                status(global::CACHES[*i].1),
+                status(CACHES[*i].1),
                 size(*n)
             ))
         }

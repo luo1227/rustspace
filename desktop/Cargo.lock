@@ -1932,34 +1932,89 @@ dependencies = [
 ]
 
 [[package]]
-name = "rustspace-core"
-version = "0.2.0"
+name = "rustspace-agent"
+version = "0.3.0"
 dependencies = [
- "serde",
+ "rustspace-cleanup",
+ "rustspace-domain",
+ "rustspace-inventory",
  "serde_json",
- "sys-locale",
- "tempfile",
- "toml",
+]
+
+[[package]]
+name = "rustspace-cleanup"
+version = "0.3.0"
+dependencies = [
+ "rustspace-domain",
+ "rustspace-inventory",
+]
+
+[[package]]
+name = "rustspace-cli"
+version = "0.3.0"
+dependencies = [
+ "rustspace-agent",
+ "rustspace-cleanup",
+ "rustspace-domain",
+ "rustspace-inventory",
+]
+
+[[package]]
+name = "rustspace-core"
+version = "0.3.0"
+dependencies = [
+ "rustspace-cleanup",
+ "rustspace-cli",
+ "rustspace-domain",
+ "rustspace-inventory",
 ]
 
 [[package]]
 name = "rustspace-desktop"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cpui",
  "cpui-material",
  "cpui-render",
  "cpui-test",
  "objc2-app-kit 0.3.2",
+ "rustspace-core",
+ "rustspace-update",
+ "serde_json",
+ "tempfile",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "rustspace-domain"
+version = "0.3.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sys-locale",
+ "tempfile",
+]
+
+[[package]]
+name = "rustspace-inventory"
+version = "0.3.0"
+dependencies = [
+ "rustspace-domain",
+ "toml",
+]
+
+[[package]]
+name = "rustspace-update"
+version = "0.3.0"
+dependencies = [
  "ring",
  "rustls",
- "rustspace-core",
+ "rustspace-domain",
  "self-replace",
  "serde",
  "serde_json",
  "tempfile",
  "ureq",
- "windows-sys 0.61.2",
 ]
 
 [[package]]

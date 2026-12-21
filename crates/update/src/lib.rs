@@ -1,7 +1,7 @@
 //! Desktop updates. Only a signed manifest for the stable channel may select a release.
 //! Never execute downloaded files as a verification step or accept a URL from a manifest.
 use ring::{digest, signature};
-use rustspace_core::{i18n::tr, tf};
+use rustspace_domain::{i18n::tr, tf};
 use serde::Deserialize;
 use std::{
     collections::BTreeMap,

@@ -1,7 +1,7 @@
 name: Core and CLI
 on:
   push:
-    branches: [main]
+    branches: [main, 'candidate/v*']
   pull_request:
   workflow_dispatch:
 
@@ -23,9 +23,9 @@ jobs:
           persist-credentials: false
       - name: Install Rust stable
         run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
-      - run: cargo +stable fmt --check
-      - run: cargo +stable clippy --locked --all-targets -- -D warnings
-      - run: cargo +stable test --locked
+      - run: cargo +stable fmt --all --check
+      - run: cargo +stable clippy --workspace --locked --all-targets -- -D warnings
+      - run: cargo +stable test --workspace --locked
       - run: cargo +stable build --locked --release
       - name: Cargo build and cleanup in a temporary project
         if: runner.os != 'Windows'
@@ -33,3 +33,9 @@ jobs:
       - name: Cargo build and cleanup on Windows
         if: runner.os == 'Windows'
         run: python scripts/cargo-smoke.py target/release/rustspace.exe
+      - name: JSON and MCP integration
+        shell: python
+        run: |
+          import os, subprocess, sys
+          app = "target/release/rustspace" + (".exe" if os.name == "nt" else "")
+          subprocess.run([sys.executable, "scripts/agent-smoke.py", app], check=True, timeout=120)

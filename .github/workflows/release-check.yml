@@ -1,5 +1,7 @@
 name: Published desktop binaries
 on:
+  push:
+    branches: ['candidate/v*']
   release:
     types: [published]
   workflow_dispatch:
@@ -8,7 +10,30 @@ permissions:
   contents: read
 
 jobs:
+  # Only maintainers pushing a release candidate need access to unpublished assets.
+  draft:
+    if: github.event_name == 'push'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch draft assets without checking out or running repository code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME#candidate/}"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'RustSpace-*' --pattern SHA256SUMS --pattern update.json
+          sha256sum --check --ignore-missing SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate
+          path: |
+            RustSpace-*
+            SHA256SUMS
+          retention-days: 1
   verify:
+    needs: draft
+    if: always() && (needs.draft.result == 'success' || github.event_name != 'push')
     strategy:
       fail-fast: false
       matrix:
@@ -25,14 +50,21 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: candidate
+          path: candidate
       - name: Verify, launch and exercise the standalone artifact
         shell: python
         env:
           FILE: ${{ matrix.file }}
         run: |
-          import hashlib, os, pathlib, subprocess, sys, tempfile, time, urllib.request
+          import hashlib, os, pathlib, subprocess, sys, tempfile, time, urllib.request, re
           base = "https://github.com/luo1227/rustspace/releases/latest/download/"
           def download(name):
+              if os.environ['GITHUB_EVENT_NAME'] == 'push':
+                  return pathlib.Path('candidate', name).read_bytes()
               for attempt in range(4):
                   try:
                       with urllib.request.urlopen(base + name, timeout=45) as response:
@@ -49,6 +81,10 @@ jobs:
               app = pathlib.Path(tmp, name)
               app.write_bytes(data)
               app.chmod(0o755)
-              subprocess.run([app, '--version'], check=True)
-              subprocess.run([app, '--verify-release'], check=True, timeout=200)
+              version = re.search(r'^version = "(.*)"', pathlib.Path("desktop/Cargo.toml").read_text(), re.M).group(1)
+              result = subprocess.check_output([app, '--version'], text=True, timeout=15)
+              assert result.strip() == 'RustSpace ' + version, result
+              if os.environ['GITHUB_EVENT_NAME'] != 'push':
+                  subprocess.run([app, '--verify-release'], check=True, timeout=200)
+              subprocess.run([sys.executable, 'scripts/agent-smoke.py', app], check=True, timeout=120)
               subprocess.run([sys.executable, 'scripts/cargo-smoke.py', app], check=True)

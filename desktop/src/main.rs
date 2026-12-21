@@ -1,9 +1,9 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod schedule;
 mod ui;
-mod update;
 use model::*;
 use rustspace_core::{clean, execute, global, model, scan};
+use rustspace_update as update;
 use scan::*;
 use std::{fs, sync::Arc};
 
@@ -41,7 +41,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     if matches!(
         mode,
-        "--lang" | "--auto" | "--scan" | "--plan" | "--version" | "-V"
+        "--json" | "--mcp" | "--lang" | "--auto" | "--scan" | "--plan" | "--version" | "-V"
     ) {
         rustspace_core::command(mode, args)?;
         return Ok(());
@@ -51,7 +51,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "" | "--bench-ui" | "--bench-window" | "--bench-refresh"
     ) {
         println!(
-            "rustspace [--scan [DIR…] | --plan [DIR…] | --auto | --check-update | --verify-release | --bench-ui [DIR] | --bench-window [DIR] | --bench-refresh [DIR] [SECONDS] | --bench-frames [SCALE] [BUFFERS] | --bench-120 [SCALE] [BUFFERS]]"
+            "rustspace [--json scan|plan DIR | --json clean DIR ID --confirm | --mcp DIR [--allow-clean] | --scan [DIR…] | --plan [DIR…] | --auto | --check-update | --verify-release | --bench-ui [DIR] | --bench-window [DIR] | --bench-refresh [DIR] [SECONDS] | --bench-frames [SCALE] [BUFFERS] | --bench-120 [SCALE] [BUFFERS]]"
         );
         return Ok(());
     }
@@ -84,4 +84,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     ui::run(c)?;
     Ok(())
+}
+
+#[test]
+fn desktop_and_update_channel_share_the_same_version() {
+    assert_eq!(env!("CARGO_PKG_VERSION"), update::VERSION);
 }
